@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./logging": {
+      "types": "./dist/logging.d.mts",
+      "import": "./dist/logging.mjs"
     }
   },
   "types": "./dist/index.d.mts",
@@ -14,8 +18,13 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --dts --clean",
+    "build": "tsdown src/index.ts src/logging.ts --format esm --dts --clean",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "pino": "^10.4.0",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
   }
 }
