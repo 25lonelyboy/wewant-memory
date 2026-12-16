@@ -12,7 +12,7 @@
     "typecheck": "pnpm -r typecheck && tsc --noEmit -p tsconfig.json",
     "lint": "eslint . && prettier --check . && pnpm run deps:check",
     "deps:check": "depcruise packages --config .dependency-cruiser.mjs",
-    "test": "pnpm build && vitest run",
+    "test": "pnpm build && pnpm exec install-electron && vitest run",
     "format": "prettier --write ."
   },
   "devDependencies": {
