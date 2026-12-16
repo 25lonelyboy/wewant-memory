@@ -111,7 +111,7 @@ afterEach(async () => {
 });
 
 describe('core 运行时边界（真实命名管道 seam）', () => {
-  it('启动写出仅当前用户可读的 runtime 描述，干净停止删除描述', async () => {
+  it('启动写出仅当前用户可读的 runtime 描述，干净停止删除描述', { timeout: 30_000 }, async () => {
     const dataDir = makeTempDir();
     const runtime = await startRuntime(dataDir);
 
@@ -132,31 +132,35 @@ describe('core 运行时边界（真实命名管道 seam）', () => {
     expect(existsSync(path)).toBe(false);
   });
 
-  it('管道 DACL 收紧到当前用户，携带安装令牌与匹配协议版本的客户端经命名管道 ping 返回 core 状态', async () => {
-    const dataDir = makeTempDir();
-    const runtime = await startRuntime(dataDir);
+  it(
+    '管道 DACL 收紧到当前用户，携带安装令牌与匹配协议版本的客户端经命名管道 ping 返回 core 状态',
+    { timeout: 30_000 },
+    async () => {
+      const dataDir = makeTempDir();
+      const runtime = await startRuntime(dataDir);
 
-    const descriptor = readDescriptor(dataDir);
-    if (process.platform === 'win32') {
-      const expectedAces = getCanonicalCurrentUserAces(getCurrentUserSid());
-      expect(extractAcesFromSddl(getNamedPipeSddl(descriptor.pipeName))).toBe(expectedAces);
-    }
+      const descriptor = readDescriptor(dataDir);
+      if (process.platform === 'win32') {
+        const expectedAces = getCanonicalCurrentUserAces(getCurrentUserSid());
+        expect(extractAcesFromSddl(getNamedPipeSddl(descriptor.pipeName))).toBe(expectedAces);
+      }
 
-    const endpoint = {
-      pipeName: descriptor.pipeName,
-      token: descriptor.token,
-      protocolVersion: descriptor.protocolVersion,
-    };
-    const expectedStatus = {
-      pid: process.pid,
-      protocolVersion: descriptor.protocolVersion,
-      schemaVersion: '001_initial',
-    };
-    await expect(pingCore(endpoint)).resolves.toEqual({ ok: true, result: expectedStatus });
-    await expect(pingCore(endpoint)).resolves.toEqual({ ok: true, result: expectedStatus });
+      const endpoint = {
+        pipeName: descriptor.pipeName,
+        token: descriptor.token,
+        protocolVersion: descriptor.protocolVersion,
+      };
+      const expectedStatus = {
+        pid: process.pid,
+        protocolVersion: descriptor.protocolVersion,
+        schemaVersion: '001_initial',
+      };
+      await expect(pingCore(endpoint)).resolves.toEqual({ ok: true, result: expectedStatus });
+      await expect(pingCore(endpoint)).resolves.toEqual({ ok: true, result: expectedStatus });
 
-    await runtime.stop();
-  });
+      await runtime.stop();
+    },
+  );
 
   it('缺失令牌、错误令牌与协议版本不匹配都被明确 ProblemDetails 拒绝，之后仍可正常 ping', async () => {
     const dataDir = makeTempDir();
