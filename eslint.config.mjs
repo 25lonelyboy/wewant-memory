@@ -7,7 +7,13 @@ const tsFiles = ['**/*.ts'];
 
 export default tseslint.config(
   {
-    ignores: ['**/node_modules/**', '**/dist/**', '**/coverage/**', 'tests/fixtures/**'],
+    ignores: [
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/out/**',
+      '**/coverage/**',
+      'tests/fixtures/**',
+    ],
   },
   {
     files: ['**/*.{js,mjs}'],
@@ -30,6 +36,14 @@ export default tseslint.config(
     },
     rules: {
       'no-unused-vars': 'off',
+    },
+  },
+  {
+    files: ['packages/app/src/renderer/**/*.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+      },
     },
   },
   eslintConfigPrettier,

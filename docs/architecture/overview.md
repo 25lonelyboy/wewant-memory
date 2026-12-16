@@ -58,7 +58,7 @@
 - 宿主 ↔ stdio MCP shim ↔ 命名管道（每次安装令牌 + `protocolVersion`）↔ core。shim 每次调用都读取 runtime 描述；运行时目录取 `WEWANT_MEMORY_RUNTIME_DIR`，未设置时默认 `%LOCALAPPDATA%\wewant-memory`（无 `LOCALAPPDATA` 时回退到 `~/AppData/Local/wewant-memory`）。shim 不直接访问数据库或知识包存储，协议版本握手由 core 判定。
 - 宿主 hooks ↔ 薄壳脚本 ↔ 同一命名管道 ↔ core；应用不可用时 fail-open（exit 0）。
 - 运行时描述文件：`%LOCALAPPDATA%\wewant-memory\runtime.json`，含管道名、pid、令牌、`protocolVersion`，按用户收紧 ACL，退出时删除；品牌名确定后调整目录。core 接受调用方传入的运行时目录（桌面应用传上述目录，独立运行与测试传临时目录），协议与权限细节见 [ADR-0007](../adr/0007-core-ipc-boundary.md)。
-- Electron main 管窗口、托盘、单实例锁与生命周期；托盘存活时 core 继续运行；显式退出停止 core。
+- Electron main 管窗口、托盘、单实例锁与生命周期；托盘存活时 core 继续运行；显式退出停止 core。桌面应用与 shim 一样取 `WEWANT_MEMORY_RUNTIME_DIR`（默认 `%LOCALAPPDATA%\wewant-memory`）作为运行时与数据目录，Electron `userData` 放在其下 `electron/` 子目录，使单实例锁按运行时目录隔离。
 
 ## 5. 存储、快照与检索
 

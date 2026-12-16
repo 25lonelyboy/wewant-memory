@@ -8,19 +8,15 @@
     "@wewant-memory/core": "workspace:*",
     "@wewant-memory/shared": "workspace:*"
   },
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.mts",
-      "import": "./dist/index.mjs"
-    }
-  },
-  "types": "./dist/index.d.mts",
-  "files": [
-    "dist"
-  ],
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --dts --clean",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
-  }
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-vite": "^6.0.0",
+    "vite": "^8.4.4"
+  },
+  "main": "out/main/index.js"
 }

@@ -1,8 +1,0 @@
-import { describe, expect, it } from 'vitest';
-import { PACKAGE_NAME } from '../src/index';
-
-describe('@wewant-memory/app', () => {
-  it('exposes its package name', () => {
-    expect(PACKAGE_NAME).toBe('@wewant-memory/app');
-  });
-});

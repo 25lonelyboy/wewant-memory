@@ -5,3 +5,5 @@ export * from './time';
 export * from './problem-details';
 export * from './runtime-descriptor';
 export * from './core-ipc';
+export * from './runtime-dir';
+export * from './app-ipc';

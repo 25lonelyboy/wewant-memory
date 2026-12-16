@@ -11,6 +11,10 @@
     "./logging": {
       "types": "./dist/logging.d.mts",
       "import": "./dist/logging.mjs"
+    },
+    "./app-ipc": {
+      "types": "./dist/app-ipc.d.mts",
+      "import": "./dist/app-ipc.mjs"
     }
   },
   "types": "./dist/index.d.mts",
@@ -18,7 +22,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsdown src/index.ts src/logging.ts --format esm --dts --clean",
+    "build": "tsdown src/index.ts src/logging.ts src/app-ipc.ts --format esm --dts --clean",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

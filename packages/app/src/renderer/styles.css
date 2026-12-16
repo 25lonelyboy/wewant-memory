@@ -1,0 +1,21 @@
+:root {
+  color-scheme: light dark;
+  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+}
+
+body {
+  margin: 0;
+  padding: 2rem;
+}
+
+#core-status {
+  font-size: 1.1rem;
+}
+
+#core-status[data-core-state='ready'] {
+  color: #1a7f37;
+}
+
+#core-status[data-core-state='failed'] {
+  color: #cf222e;
+}

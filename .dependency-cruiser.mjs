@@ -3,7 +3,7 @@ const packagePath = (name) => `(^|/)packages/${name.replace(/[.*+?^${}()|[\]\\]/
 const internalPackagePattern = (names) =>
   `^@wewant-memory/(${names.join('|')})(/|$)|(^|/)packages/(${names.join('|')})/`;
 
-const sqliteDriverPattern = '^(better-sqlite3|sqlite3|sqlite-vec|node:sqlite)($|/)';
+const sqliteDriverPattern = '(^|/)(better-sqlite3|sqlite3|sqlite-vec)($|/|@)|^node:sqlite($|/)';
 
 export default {
   forbidden: [
@@ -19,14 +19,14 @@ export default {
       severity: 'error',
       comment: 'core 是可独立运行的领域运行时，不得依赖 Electron。',
       from: { path: packagePath('core') },
-      to: { path: '^electron($|/)' },
+      to: { path: '(^|/)electron($|/|@)' },
     },
     {
       name: 'core-no-host-sdk',
       severity: 'error',
       comment: 'core 不得依赖宿主或 Agent 集成 SDK，宿主适配在 agent-pack 与 mcp。',
       from: { path: packagePath('core') },
-      to: { path: '^@modelcontextprotocol/|^@anthropic-ai/claude|^@qoder/' },
+      to: { path: '(^|/)@modelcontextprotocol/|(^|/)@anthropic-ai/claude|(^|/)@qoder/' },
     },
     {
       name: 'core-no-storage-driver',
@@ -40,7 +40,7 @@ export default {
       severity: 'error',
       comment: 'core 通过模型端口调用模型，不直接依赖具体模型 SDK。',
       from: { path: packagePath('core') },
-      to: { path: '^(openai|@anthropic-ai/sdk)($|/)' },
+      to: { path: '(^|/)(openai|@anthropic-ai/sdk)($|/|@)' },
     },
     {
       name: 'core-internal-direction',
@@ -94,7 +94,7 @@ export default {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    exclude: { path: '(^|/)(node_modules|dist|coverage)/' },
+    exclude: { path: '(^|/)(dist|out|coverage)/' },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: 'tsconfig.base.json' },
   },

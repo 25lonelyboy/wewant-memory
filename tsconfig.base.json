@@ -27,9 +27,9 @@
       "@wewant-memory/shared/logging": ["./packages/shared/src/logging.ts"],
       "@wewant-memory/core": ["./packages/core/src/index.ts"],
       "@wewant-memory/adapters": ["./packages/adapters/src/index.ts"],
-      "@wewant-memory/app": ["./packages/app/src/index.ts"],
       "@wewant-memory/mcp": ["./packages/mcp/src/index.ts"],
-      "@wewant-memory/agent-pack": ["./packages/agent-pack/src/index.ts"]
+      "@wewant-memory/agent-pack": ["./packages/agent-pack/src/index.ts"],
+      "@wewant-memory/shared/app-ipc": ["./packages/shared/src/app-ipc.ts"]
     }
   }
 }
