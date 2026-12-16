@@ -1,5 +1,11 @@
 # AGENTS
 
+## 协作与文档
+
+- 协作规范（提交、PR、DoD、单向门、许可口径）见 `docs/agents/collaboration.md`。
+- 需求范围见 `docs/requirements/v1.md`；技术框架与目录见 `docs/architecture/overview.md`；术语见 `GLOSSARY.md`；决策见 `docs/adr/`。
+- 宿主契约见 `docs/research/2026-12-13-host-contracts.md`。
+
 ## Agent skills
 
 ### Issue tracker

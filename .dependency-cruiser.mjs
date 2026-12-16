@@ -1,0 +1,101 @@
+const packagePath = (name) => `(^|/)packages/${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`;
+
+const internalPackagePattern = (names) =>
+  `^@wewant-memory/(${names.join('|')})(/|$)|(^|/)packages/(${names.join('|')})/`;
+
+const sqliteDriverPattern = '^(better-sqlite3|sqlite3|sqlite-vec|node:sqlite)($|/)';
+
+export default {
+  forbidden: [
+    {
+      name: 'shared-no-internal',
+      severity: 'error',
+      comment: 'shared 只放共享契约，不依赖任何内部包。',
+      from: { path: packagePath('shared') },
+      to: { path: internalPackagePattern(['core', 'adapters', 'app', 'mcp', 'agent-pack']) },
+    },
+    {
+      name: 'core-no-electron',
+      severity: 'error',
+      comment: 'core 是可独立运行的领域运行时，不得依赖 Electron。',
+      from: { path: packagePath('core') },
+      to: { path: '^electron($|/)' },
+    },
+    {
+      name: 'core-no-host-sdk',
+      severity: 'error',
+      comment: 'core 不得依赖宿主或 Agent 集成 SDK，宿主适配在 agent-pack 与 mcp。',
+      from: { path: packagePath('core') },
+      to: { path: '^@modelcontextprotocol/|^@anthropic-ai/claude|^@qoder/' },
+    },
+    {
+      name: 'core-no-storage-driver',
+      severity: 'error',
+      comment: 'core 通过存储端口访问数据，不直接依赖 SQLite 驱动。',
+      from: { path: packagePath('core') },
+      to: { path: sqliteDriverPattern },
+    },
+    {
+      name: 'core-no-model-sdk',
+      severity: 'error',
+      comment: 'core 通过模型端口调用模型，不直接依赖具体模型 SDK。',
+      from: { path: packagePath('core') },
+      to: { path: '^(openai|@anthropic-ai/sdk)($|/)' },
+    },
+    {
+      name: 'core-internal-direction',
+      severity: 'error',
+      comment: 'core 只能依赖 shared，不得反向依赖消费者或实现层。',
+      from: { path: packagePath('core') },
+      to: { path: internalPackagePattern(['adapters', 'app', 'mcp', 'agent-pack']) },
+    },
+    {
+      name: 'adapters-internal-direction',
+      severity: 'error',
+      comment: 'adapters 只能依赖 core 与 shared。',
+      from: { path: packagePath('adapters') },
+      to: { path: internalPackagePattern(['app', 'mcp', 'agent-pack']) },
+    },
+    {
+      name: 'app-internal-direction',
+      severity: 'error',
+      comment: 'app 只能依赖 core、adapters 与 shared。',
+      from: { path: packagePath('app') },
+      to: { path: internalPackagePattern(['mcp', 'agent-pack']) },
+    },
+    {
+      name: 'mcp-no-sqlite-driver',
+      severity: 'error',
+      comment: 'MCP shim 不打开数据库，所有调用转发到 core。',
+      from: { path: packagePath('mcp') },
+      to: { path: sqliteDriverPattern },
+    },
+    {
+      name: 'mcp-internal-direction',
+      severity: 'error',
+      comment: 'mcp 只能依赖 shared 与 IPC 客户端契约，不得依赖 core 或实现层。',
+      from: { path: packagePath('mcp') },
+      to: { path: internalPackagePattern(['core', 'adapters', 'app', 'agent-pack']) },
+    },
+    {
+      name: 'agent-pack-internal-direction',
+      severity: 'error',
+      comment: 'agent-pack 只依赖 shared。',
+      from: { path: packagePath('agent-pack') },
+      to: { path: internalPackagePattern(['core', 'adapters', 'app', 'mcp']) },
+    },
+    {
+      name: 'no-circular',
+      severity: 'error',
+      comment: '禁止循环依赖。',
+      from: {},
+      to: { circular: true },
+    },
+  ],
+  options: {
+    doNotFollow: { path: 'node_modules' },
+    exclude: { path: '(^|/)(node_modules|dist|coverage)/' },
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: 'tsconfig.base.json' },
+  },
+};
