@@ -24,6 +24,7 @@
     "types": ["node"],
     "paths": {
       "@wewant-memory/shared": ["./packages/shared/src/index.ts"],
+      "@wewant-memory/shared/logging": ["./packages/shared/src/logging.ts"],
       "@wewant-memory/core": ["./packages/core/src/index.ts"],
       "@wewant-memory/adapters": ["./packages/adapters/src/index.ts"],
       "@wewant-memory/app": ["./packages/app/src/index.ts"],
