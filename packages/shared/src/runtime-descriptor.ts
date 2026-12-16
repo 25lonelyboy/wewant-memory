@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const RUNTIME_DESCRIPTOR_FILE_NAME = 'runtime.json';
+
 export const runtimeDescriptorSchema = z
   .object({
     pipeName: z.string().min(1),

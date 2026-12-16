@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const jsonValueSchema = z.json();
 
-type JsonValue = z.infer<typeof jsonValueSchema>;
+export type JsonValue = z.infer<typeof jsonValueSchema>;
 
 export const problemDetailsSchema = z.object({
   type: z.string().min(1).default('about:blank'),

@@ -18,6 +18,10 @@ class MemoryStorage implements StoragePort {
     return Promise.resolve({ applied: [], backupPath: null });
   }
 
+  getSchemaVersion(): Promise<string> {
+    return Promise.resolve('001_initial');
+  }
+
   getSetting(key: string): Promise<SettingRecord | undefined> {
     return Promise.resolve(this.records.get(key));
   }

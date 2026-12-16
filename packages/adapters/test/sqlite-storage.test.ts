@@ -48,6 +48,7 @@ describe('SQLite 存储 adapter', () => {
 
     const result = await storage.migrate();
     expect(result).toEqual({ applied: ['001_initial'], backupPath: null });
+    await expect(storage.getSchemaVersion()).resolves.toBe('001_initial');
     expect(listTables(storage.databasePath)).toEqual([
       'kysely_migration',
       'kysely_migration_lock',
@@ -77,6 +78,7 @@ describe('SQLite 存储 adapter', () => {
 
     await storage.close();
     await expect(storage.listSettings()).rejects.toThrow(/closed/);
+    await expect(storage.getSchemaVersion()).rejects.toThrow(/closed/);
     await storage.close();
   });
 

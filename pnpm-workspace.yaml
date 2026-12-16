@@ -3,6 +3,7 @@ packages:
 
 allowBuilds:
   better-sqlite3: false
+  koffi: false
 
 # vitest 5 的 vite peer 要求 8.x；pnpm 11 的新发布年龄策略需要为最新稳定版显式豁免
 minimumReleaseAgeExclude:

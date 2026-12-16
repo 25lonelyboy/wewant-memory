@@ -2,7 +2,11 @@ import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startCore, type CoreLogger, type StoragePort } from '@wewant-memory/core';
-import { createGitCliAdapter, createSqliteStorage } from '@wewant-memory/adapters';
+import {
+  createGitCliAdapter,
+  createRuntimeSecurity,
+  createSqliteStorage,
+} from '@wewant-memory/adapters';
 import {
   createFakeEmbedding,
   createFakeModel,
@@ -59,6 +63,8 @@ describe('core 独立运行时（进程内 seam）', () => {
       git,
       model,
       embedding,
+      runtimeDir: dataDir,
+      runtimeSecurity: createRuntimeSecurity(),
       logger: capture.logger,
     });
 
@@ -101,6 +107,8 @@ describe('core 独立运行时（进程内 seam）', () => {
       git,
       model,
       embedding,
+      runtimeDir: dataDir,
+      runtimeSecurity: createRuntimeSecurity(),
       logger: capture.logger,
     });
     expect(second.state).toBe('ready');
@@ -122,6 +130,8 @@ describe('core 独立运行时（进程内 seam）', () => {
       git: createGitCliAdapter(),
       model: createFakeModel(),
       embedding: createFakeEmbedding(),
+      runtimeDir: dataDir,
+      runtimeSecurity: createRuntimeSecurity(),
       logger: createCaptureLogger().logger,
     });
 
@@ -144,6 +154,7 @@ describe('core 独立运行时（进程内 seam）', () => {
     const unusedWrite = <T>(): Promise<T> => Promise.reject(new Error('not available'));
     const storage: StoragePort = {
       migrate: () => Promise.reject(new Error('disk full')),
+      getSchemaVersion: () => Promise.resolve('001_initial'),
       getSetting: () => Promise.resolve(undefined),
       listSettings: () => Promise.resolve([]),
       withWriteTransaction: unusedWrite,
@@ -160,6 +171,8 @@ describe('core 独立运行时（进程内 seam）', () => {
         git: createGitCliAdapter(),
         model: createFakeModel(),
         embedding: createFakeEmbedding(),
+        runtimeDir: makeTempDir(),
+        runtimeSecurity: createRuntimeSecurity(),
         logger: capture.logger,
       }),
     ).rejects.toThrow('disk full');
