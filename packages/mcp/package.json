@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@wewant-memory/shared": "workspace:*"
   },
   "exports": {
@@ -12,12 +13,15 @@
       "import": "./dist/index.mjs"
     }
   },
+  "bin": {
+    "wewant-memory-mcp": "./dist/shim/main.mjs"
+  },
   "types": "./dist/index.d.mts",
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsdown src/index.ts --format esm --dts --clean",
+    "build": "tsdown src/index.ts src/shim/main.ts --format esm --dts --clean",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   }

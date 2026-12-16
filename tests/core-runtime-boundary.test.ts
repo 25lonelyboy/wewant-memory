@@ -21,7 +21,7 @@ import {
   createManualClock,
   createTempDir,
 } from './support/fixtures';
-import { pingCore } from './support/core-ipc-client';
+import { pingCore } from '@wewant-memory/mcp';
 import {
   extractAcesFromSddl,
   getCanonicalCurrentUserAces,
