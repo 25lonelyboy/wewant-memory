@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.eslintcache
+.DS_Store
+Thumbs.db

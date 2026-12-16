@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "moduleDetection": "force",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "useUnknownInCatchVariables": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "@wewant-memory/shared": ["./packages/shared/src/index.ts"],
+      "@wewant-memory/core": ["./packages/core/src/index.ts"],
+      "@wewant-memory/adapters": ["./packages/adapters/src/index.ts"],
+      "@wewant-memory/app": ["./packages/app/src/index.ts"],
+      "@wewant-memory/mcp": ["./packages/mcp/src/index.ts"],
+      "@wewant-memory/agent-pack": ["./packages/agent-pack/src/index.ts"]
+    }
+  }
+}
