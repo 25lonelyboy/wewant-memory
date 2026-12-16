@@ -2,7 +2,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { startCore, type CoreLogger } from '@wewant-memory/core';
+import { startCore, type CoreLogger, type CoreRuntime } from '@wewant-memory/core';
 import {
   RUNTIME_DESCRIPTOR_FILE_NAME,
   coreIpcResponseSchema,
@@ -22,9 +22,16 @@ import {
   createTempDir,
 } from './support/fixtures';
 import { pingCore } from './support/core-ipc-client';
-import { getCurrentUserSid, getFileAclRules, getNamedPipeSddl } from './support/windows-acl';
+import {
+  extractAcesFromSddl,
+  getCanonicalCurrentUserAces,
+  getCurrentUserSid,
+  getFileSddl,
+  getNamedPipeSddl,
+} from './support/windows-acl';
 
 const tempDirs: string[] = [];
+const startedRuntimes: CoreRuntime[] = [];
 
 function makeTempDir(): string {
   const dir = createTempDir('wewant-memory-runtime-boundary-');
@@ -57,6 +64,12 @@ function descriptorPath(dataDir: string): string {
   return join(dataDir, RUNTIME_DESCRIPTOR_FILE_NAME);
 }
 
+async function startRuntime(dataDir: string): Promise<CoreRuntime> {
+  const runtime = await startCore(createCoreOptions(dataDir));
+  startedRuntimes.push(runtime);
+  return runtime;
+}
+
 function readDescriptor(dataDir: string): RuntimeDescriptor {
   const path = descriptorPath(dataDir);
   return runtimeDescriptorSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
@@ -82,7 +95,16 @@ function sendRawPipeRequest(pipeName: string, requestLine: string): Promise<unkn
   });
 }
 
-afterEach(() => {
+afterEach(async () => {
+  for (const runtime of startedRuntimes.splice(0)) {
+    if (runtime.state !== 'stopped') {
+      try {
+        await runtime.stop();
+      } catch {
+        // 测试失败后的兜底清理
+      }
+    }
+  }
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -91,7 +113,7 @@ afterEach(() => {
 describe('core 运行时边界（真实命名管道 seam）', () => {
   it('启动写出仅当前用户可读的 runtime 描述，干净停止删除描述', async () => {
     const dataDir = makeTempDir();
-    const runtime = await startCore(createCoreOptions(dataDir));
+    const runtime = await startRuntime(dataDir);
 
     const path = descriptorPath(dataDir);
     expect(existsSync(path)).toBe(true);
@@ -102,8 +124,8 @@ describe('core 运行时边界（真实命名管道 seam）', () => {
     expect(descriptor.pipeName.startsWith('\\\\.\\pipe\\')).toBe(true);
 
     if (process.platform === 'win32') {
-      const rules = getFileAclRules(path);
-      expect(rules).toEqual([{ sid: getCurrentUserSid(), inherited: false }]);
+      const expectedAces = getCanonicalCurrentUserAces(getCurrentUserSid());
+      expect(extractAcesFromSddl(getFileSddl(path))).toBe(expectedAces);
     }
 
     await runtime.stop();
@@ -112,13 +134,12 @@ describe('core 运行时边界（真实命名管道 seam）', () => {
 
   it('管道 DACL 收紧到当前用户，携带安装令牌与匹配协议版本的客户端经命名管道 ping 返回 core 状态', async () => {
     const dataDir = makeTempDir();
-    const runtime = await startCore(createCoreOptions(dataDir));
+    const runtime = await startRuntime(dataDir);
 
     const descriptor = readDescriptor(dataDir);
     if (process.platform === 'win32') {
-      const sddl = getNamedPipeSddl(descriptor.pipeName);
-      const dacl = /D:(.*)$/.exec(sddl)?.[1];
-      expect(dacl).toBe(`P(A;;FA;;;${getCurrentUserSid()})`);
+      const expectedAces = getCanonicalCurrentUserAces(getCurrentUserSid());
+      expect(extractAcesFromSddl(getNamedPipeSddl(descriptor.pipeName))).toBe(expectedAces);
     }
 
     const endpoint = {
@@ -139,7 +160,7 @@ describe('core 运行时边界（真实命名管道 seam）', () => {
 
   it('缺失令牌、错误令牌与协议版本不匹配都被明确 ProblemDetails 拒绝，之后仍可正常 ping', async () => {
     const dataDir = makeTempDir();
-    const runtime = await startCore(createCoreOptions(dataDir));
+    const runtime = await startRuntime(dataDir);
     const descriptor = readDescriptor(dataDir);
     const endpoint = {
       pipeName: descriptor.pipeName,
@@ -199,7 +220,7 @@ describe('core 运行时边界（真实命名管道 seam）', () => {
 
   it('干净停止后 runtime 描述已删除，继续连接返回 core 未运行的 ProblemDetails', async () => {
     const dataDir = makeTempDir();
-    const runtime = await startCore(createCoreOptions(dataDir));
+    const runtime = await startRuntime(dataDir);
     const descriptor = readDescriptor(dataDir);
     const endpoint = {
       pipeName: descriptor.pipeName,
@@ -224,7 +245,7 @@ describe('core 运行时边界（真实命名管道 seam）', () => {
 
   it('非法请求与未知方法同样以 ProblemDetails 拒绝', async () => {
     const dataDir = makeTempDir();
-    const runtime = await startCore(createCoreOptions(dataDir));
+    const runtime = await startRuntime(dataDir);
     const descriptor = readDescriptor(dataDir);
 
     const invalidJson = coreIpcResponseSchema.parse(
@@ -261,11 +282,11 @@ describe('core 运行时边界（真实命名管道 seam）', () => {
 
   it('同一次安装重启后复用安装令牌并重建 runtime 描述', async () => {
     const dataDir = makeTempDir();
-    const first = await startCore(createCoreOptions(dataDir));
+    const first = await startRuntime(dataDir);
     const firstDescriptor = readDescriptor(dataDir);
     await first.stop();
 
-    const second = await startCore(createCoreOptions(dataDir));
+    const second = await startRuntime(dataDir);
     const secondDescriptor = readDescriptor(dataDir);
     expect(secondDescriptor.token).toBe(firstDescriptor.token);
     expect(secondDescriptor.pid).toBe(process.pid);
