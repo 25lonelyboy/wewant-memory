@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 interface Violation {
   type: string;
@@ -44,20 +44,32 @@ describe('dependency direction gate', () => {
     expect(proc.stdout).toContain('error');
   });
 
+  let fixtureViolations: Violation[] = [];
+
+  beforeAll(() => {
+    const proc = runDepcruise([fixturesDir], 'json');
+    const result = JSON.parse(proc.stdout) as DepcruiseResult;
+    fixtureViolations = result.summary.violations;
+  });
+
   const expectedViolations: [rule: string, from: string][] = [
     ['shared-no-internal', `${fixturesDir}/shared/src/imports-internal.ts`],
     ['core-no-electron', `${fixturesDir}/core/src/imports-electron.ts`],
     ['core-no-host-sdk', `${fixturesDir}/core/src/imports-host-sdk.ts`],
+    ['core-no-storage-driver', `${fixturesDir}/core/src/imports-storage-driver.ts`],
+    ['core-no-model-sdk', `${fixturesDir}/core/src/imports-model-sdk.ts`],
     ['core-internal-direction', `${fixturesDir}/core/src/imports-adapters.ts`],
+    ['adapters-internal-direction', `${fixturesDir}/adapters/src/imports-app.ts`],
+    ['app-internal-direction', `${fixturesDir}/app/src/imports-mcp.ts`],
     ['mcp-no-sqlite-driver', `${fixturesDir}/mcp/src/imports-sqlite.ts`],
+    ['mcp-internal-direction', `${fixturesDir}/mcp/src/imports-core.ts`],
+    ['agent-pack-internal-direction', `${fixturesDir}/agent-pack/src/imports-core.ts`],
     ['no-circular', `${fixturesDir}/core/src/cycle-a.ts`],
     ['no-circular', `${fixturesDir}/adapters/src/index.ts`],
   ];
 
   it.each(expectedViolations)('blocks %s in %s', (rule, from) => {
-    const proc = runDepcruise([fixturesDir], 'json');
-    const result = JSON.parse(proc.stdout) as DepcruiseResult;
-    const violations = result.summary.violations.filter(
+    const violations = fixtureViolations.filter(
       (violation) => violation.rule.name === rule && violation.from === from,
     );
     expect(violations.length).toBeGreaterThan(0);

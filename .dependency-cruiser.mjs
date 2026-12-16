@@ -3,6 +3,8 @@ const packagePath = (name) => `(^|/)packages/${name.replace(/[.*+?^${}()|[\]\\]/
 const internalPackagePattern = (names) =>
   `^@wewant-memory/(${names.join('|')})(/|$)|(^|/)packages/(${names.join('|')})/`;
 
+const sqliteDriverPattern = '^(better-sqlite3|sqlite3|sqlite-vec|node:sqlite)($|/)';
+
 export default {
   forbidden: [
     {
@@ -31,7 +33,7 @@ export default {
       severity: 'error',
       comment: 'core 通过存储端口访问数据，不直接依赖 SQLite 驱动。',
       from: { path: packagePath('core') },
-      to: { path: '^(better-sqlite3|sqlite3|sqlite-vec|node:sqlite)($|/)' },
+      to: { path: sqliteDriverPattern },
     },
     {
       name: 'core-no-model-sdk',
@@ -66,7 +68,7 @@ export default {
       severity: 'error',
       comment: 'MCP shim 不打开数据库，所有调用转发到 core。',
       from: { path: packagePath('mcp') },
-      to: { path: '^(better-sqlite3|sqlite3|sqlite-vec|node:sqlite)($|/)' },
+      to: { path: sqliteDriverPattern },
     },
     {
       name: 'mcp-internal-direction',
