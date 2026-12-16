@@ -13,6 +13,10 @@ export default defineConfig({
         replacement: packageSource('./packages/shared/src/logging.ts'),
       },
       {
+        find: /^@wewant-memory\/shared\/app-ipc$/,
+        replacement: packageSource('./packages/shared/src/app-ipc.ts'),
+      },
+      {
         find: /^@wewant-memory\/shared$/,
         replacement: packageSource('./packages/shared/src/index.ts'),
       },
