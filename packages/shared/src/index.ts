@@ -4,3 +4,4 @@ export * from './id';
 export * from './time';
 export * from './problem-details';
 export * from './runtime-descriptor';
+export * from './core-ipc';

@@ -7,6 +7,7 @@
     "@wewant-memory/core": "workspace:*",
     "@wewant-memory/shared": "workspace:*",
     "better-sqlite3": "^13.2.0",
+    "koffi": "^3.5.0",
     "kysely": "^0.29.9"
   },
   "exports": {

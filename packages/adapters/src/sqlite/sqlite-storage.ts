@@ -243,6 +243,19 @@ class SqliteStorageImpl implements SqliteStorage {
     return { applied, backupPath };
   }
 
+  getSchemaVersion(): Promise<string> {
+    return asPromise(() => {
+      this.assertOpen();
+      const row = this.raw
+        .prepare('SELECT name FROM kysely_migration ORDER BY name DESC LIMIT 1')
+        .get() as { name: string } | undefined;
+      if (row === undefined) {
+        throw new Error('No SQLite migrations have been applied');
+      }
+      return row.name;
+    });
+  }
+
   getSetting(key: string): Promise<SettingRecord | undefined> {
     return asPromise(() => {
       this.assertOpen();

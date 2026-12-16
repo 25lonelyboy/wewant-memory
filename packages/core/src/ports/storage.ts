@@ -20,6 +20,7 @@ export interface MigrationResult {
 
 export interface StoragePort {
   migrate(): Promise<MigrationResult>;
+  getSchemaVersion(): Promise<string>;
   getSetting(key: string): Promise<SettingRecord | undefined>;
   listSettings(): Promise<readonly SettingRecord[]>;
   withWriteTransaction<T>(operation: (transaction: StorageTransaction) => T): Promise<T>;
