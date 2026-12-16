@@ -9,7 +9,7 @@
 
 - core 接受调用方传入的运行时目录：桌面应用传 `%LOCALAPPDATA%\wewant-memory`，独立运行与测试传临时目录。启动时原子写出 `<runtimeDir>/runtime.json`（字段 `pipeName`、`pid`、`token`、`protocolVersion`），文件 ACL 仅当前用户可读；干净停止时仅当描述仍属于本实例（`pid` 与 `token` 匹配）才删除。
 - 安装令牌按安装（运行时目录）生成一次并保存在 `<runtimeDir>/install-token`，同样仅当前用户可读；core 每次启动复用该令牌，并生成新的随机命名管道名。
-- 命名管道创建后立即把 DACL 收紧为仅当前用户完全控制（Windows SDDL `D:P(A;;FA;;;<当前用户 SID>)`）。命名管道 ACL 是用户级边界；同一用户内的进程必须再通过令牌握手，令牌与会话期描述不写日志。运行时目录的文件 ACL 与命名管道 ACL 定义为 core 的 `RuntimeSecurityPort`，由 adapters 在 Windows 上以系统命令与 Win32 API 实现；core 不直接依赖平台 FFI。
+- 命名管道创建后立即把 DACL 收紧为仅当前用户完全控制（Windows SDDL `D:P(A;;FA;;;<当前用户 SID>)`）。命名管道 ACL 是用户级边界；同一用户内的进程必须再通过令牌握手，令牌与会话期描述不写日志。运行时目录的文件 ACL 与命名管道 ACL 定义为 core 的 `RuntimeSecurityPort`，由 adapters 在 Windows 上查询当前用户 SID 并以 Win32 `SetKernelObjectSecurity` 收紧对象 DACL；core 不直接依赖平台 FFI。
 - IPC 采用按行 JSON（NDJSON）：请求一行 `{ protocolVersion, method, token }`；响应为 `{ ok: true, result }` 或 `{ ok: false, error: ProblemDetails }`。校验顺序为请求形状 → 令牌 → `protocolVersion` → 方法；缺失令牌 `ipc.token_missing`（401）、错误令牌 `ipc.token_invalid`（401）、版本不匹配 `ipc.protocol_version_mismatch`（400，context 含 `expected`/`received`）、未知方法 `ipc.method_not_found`（404）。当前协议版本为 `1`。
 - 骨架期唯一方法为 `ping`，返回 `{ pid, protocolVersion, schemaVersion }`；`schemaVersion` 是已应用的最新前向迁移名（如 `001_initial`）。
 - 客户端在 core 未运行或连接失败时返回 ProblemDetails `core.not_running`（503），超时返回 `core.timeout`（504），响应不合契约返回 `ipc.invalid_response`（502）。

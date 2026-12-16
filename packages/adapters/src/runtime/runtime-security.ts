@@ -44,16 +44,6 @@ async function getCurrentUserSid(): Promise<string> {
   return cachedCurrentUserSid;
 }
 
-async function restrictFileToCurrentUser(filePath: string): Promise<void> {
-  const sid = await getCurrentUserSid();
-  await runExecutable(systemExecutable('icacls.exe'), [
-    filePath,
-    '/inheritance:r',
-    '/grant:r',
-    `*${sid}:F`,
-  ]);
-}
-
 const FILE_ALL_ACCESS_SDDL_FLAGS = 'FA';
 const DACL_SECURITY_INFORMATION = 0x00000004;
 const WRITE_DAC = 0x00040000;
@@ -63,7 +53,7 @@ const INVALID_HANDLE_VALUE = -1n;
 
 type NativeFn<Args extends unknown[], Result> = (...args: Args) => Result;
 
-interface WindowsPipeSecurityApi {
+interface WindowsSecurityApi {
   createFile: NativeFn<[string, number, number, null, number, number, null], bigint>;
   closeHandle: NativeFn<[bigint], boolean>;
   localFree: NativeFn<[bigint], bigint>;
@@ -72,28 +62,28 @@ interface WindowsPipeSecurityApi {
   lastError: () => number;
 }
 
-let cachedPipeSecurityApi: Promise<WindowsPipeSecurityApi> | null = null;
+let cachedSecurityApi: Promise<WindowsSecurityApi> | null = null;
 
-async function loadWindowsPipeSecurityApi(): Promise<WindowsPipeSecurityApi> {
-  cachedPipeSecurityApi ??= (async () => {
+async function loadWindowsSecurityApi(): Promise<WindowsSecurityApi> {
+  cachedSecurityApi ??= (async () => {
     const koffi = (await import('koffi')).default;
     const kernel32 = koffi.load('kernel32.dll');
     const advapi32 = koffi.load('advapi32.dll');
     const createFile = kernel32.func(
       'void * __stdcall CreateFileW(str16 lpFileName, uint32 dwDesiredAccess, uint32 dwShareMode, void *lpSecurityAttributes, uint32 dwCreationDisposition, uint32 dwFlagsAndAttributes, void *hTemplateFile)',
-    ) as unknown as WindowsPipeSecurityApi['createFile'];
+    ) as unknown as WindowsSecurityApi['createFile'];
     const closeHandle = kernel32.func(
       'bool __stdcall CloseHandle(void *hObject)',
-    ) as unknown as WindowsPipeSecurityApi['closeHandle'];
+    ) as unknown as WindowsSecurityApi['closeHandle'];
     const localFree = kernel32.func(
       'void * __stdcall LocalFree(void *hMem)',
-    ) as unknown as WindowsPipeSecurityApi['localFree'];
+    ) as unknown as WindowsSecurityApi['localFree'];
     const convertStringSddl = advapi32.func(
       'bool __stdcall ConvertStringSecurityDescriptorToSecurityDescriptorW(str16 StringSecurityDescriptor, uint32 StringSDRevision, _Out_ void **SecurityDescriptor, void *SecurityDescriptorSize)',
-    ) as unknown as WindowsPipeSecurityApi['convertStringSddl'];
+    ) as unknown as WindowsSecurityApi['convertStringSddl'];
     const setKernelObjectSecurity = advapi32.func(
       'bool __stdcall SetKernelObjectSecurity(void *Handle, uint32 SecurityInformation, void *SecurityDescriptor)',
-    ) as unknown as WindowsPipeSecurityApi['setKernelObjectSecurity'];
+    ) as unknown as WindowsSecurityApi['setKernelObjectSecurity'];
     return {
       createFile,
       closeHandle,
@@ -103,14 +93,14 @@ async function loadWindowsPipeSecurityApi(): Promise<WindowsPipeSecurityApi> {
       lastError: () => koffi.errno(),
     };
   })();
-  return cachedPipeSecurityApi;
+  return cachedSecurityApi;
 }
 
-async function restrictNamedPipeToCurrentUser(pipePath: string): Promise<void> {
+async function restrictToCurrentUser(objectPath: string): Promise<void> {
   const sid = await getCurrentUserSid();
-  const api = await loadWindowsPipeSecurityApi();
+  const api = await loadWindowsSecurityApi();
   const handle = api.createFile(
-    pipePath,
+    objectPath,
     WRITE_DAC | READ_CONTROL,
     0,
     null,
@@ -120,7 +110,7 @@ async function restrictNamedPipeToCurrentUser(pipePath: string): Promise<void> {
   );
   if (handle === INVALID_HANDLE_VALUE || handle === 0n) {
     throw new Error(
-      `Unable to open named pipe for ACL tightening (Win32 error ${String(api.lastError())})`,
+      `Unable to open object for ACL tightening (Win32 error ${String(api.lastError())})`,
     );
   }
   try {
@@ -128,18 +118,16 @@ async function restrictNamedPipeToCurrentUser(pipePath: string): Promise<void> {
     const descriptorOut: [bigint | null] = [null];
     if (!api.convertStringSddl(sddl, 1, descriptorOut, null)) {
       throw new Error(
-        `Unable to build named pipe security descriptor (Win32 error ${String(api.lastError())})`,
+        `Unable to build security descriptor (Win32 error ${String(api.lastError())})`,
       );
     }
     const securityDescriptor = descriptorOut[0];
     if (securityDescriptor === null) {
-      throw new Error('Unable to build named pipe security descriptor');
+      throw new Error('Unable to build security descriptor');
     }
     try {
       if (!api.setKernelObjectSecurity(handle, DACL_SECURITY_INFORMATION, securityDescriptor)) {
-        throw new Error(
-          `Unable to restrict named pipe DACL (Win32 error ${String(api.lastError())})`,
-        );
+        throw new Error(`Unable to restrict DACL (Win32 error ${String(api.lastError())})`);
       }
     } finally {
       api.localFree(securityDescriptor);
@@ -154,7 +142,7 @@ export function createRuntimeSecurity(): RuntimeSecurityPort {
     throw new Error(`Runtime security is only implemented on Windows (${process.platform})`);
   }
   return {
-    restrictFileToCurrentUser,
-    restrictNamedPipeToCurrentUser,
+    restrictFileToCurrentUser: restrictToCurrentUser,
+    restrictNamedPipeToCurrentUser: restrictToCurrentUser,
   };
 }
