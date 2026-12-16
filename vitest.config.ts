@@ -24,6 +24,10 @@ export default defineConfig({
         find: /^@wewant-memory\/adapters$/,
         replacement: packageSource('./packages/adapters/src/index.ts'),
       },
+      {
+        find: /^@wewant-memory\/mcp$/,
+        replacement: packageSource('./packages/mcp/src/index.ts'),
+      },
     ],
   },
   test: {

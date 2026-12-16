@@ -13,6 +13,7 @@ import {
   type CoreIpcResponse,
   type ProblemDetails,
 } from '@wewant-memory/shared';
+import { errorCodeOf } from './error-code';
 
 function invalidResponseProblem(detail: string): ProblemDetails {
   return createProblemDetails({
@@ -21,16 +22,6 @@ function invalidResponseProblem(detail: string): ProblemDetails {
     title: 'Invalid core IPC response',
     detail,
   });
-}
-
-function errorCodeOf(error: unknown): string {
-  if (error instanceof Error && 'code' in error) {
-    const code = (error as { code?: unknown }).code;
-    if (typeof code === 'string' && code.length > 0) {
-      return code;
-    }
-  }
-  return 'connect_failed';
 }
 
 function sendCoreIpcRequest(
@@ -132,7 +123,7 @@ function sendCoreIpcRequest(
     });
 
     socket.on('error', (error: Error) => {
-      const reason = errorCodeOf(error);
+      const reason = errorCodeOf(error, 'connect_failed');
       finish({
         ok: false,
         error: createProblemDetails({
