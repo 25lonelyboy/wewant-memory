@@ -2,8 +2,8 @@
 
 ## 协作与文档
 
-- 协作规范（提交、PR、DoD、单向门、许可口径）见 `docs/agents/collaboration.md`。
-- 需求范围见 `docs/requirements/v1.md`；技术框架与目录见 `docs/architecture/overview.md`；术语见 `GLOSSARY.md`；决策见 `docs/adr/`。
+- 工程协作与门禁见 `docs/agents/collaboration.md`：工单、分支与提交、PR 模板、DoD、红绿证明、测试/CI 与合并后收尾。
+- 改动跨包、进程、IPC、权限或数据边界前，先读 `docs/adr/` 与 `docs/architecture/overview.md`；需求范围见 `docs/requirements/v1.md`，术语见 `GLOSSARY.md`。
 - 宿主契约见 `docs/research/2026-12-13-host-contracts.md`。
 
 ## Agent skills

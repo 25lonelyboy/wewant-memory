@@ -4,6 +4,8 @@ const internalPackagePattern = (names) =>
   `^@wewant-memory/(${names.join('|')})(/|$)|(^|/)packages/(${names.join('|')})/`;
 
 const sqliteDriverPattern = '(^|/)(better-sqlite3|sqlite3|sqlite-vec)($|/|@)|^node:sqlite($|/)';
+const platformFfiPattern = '(^|/)koffi($|/|@)';
+const nativeTransportPattern = '^(node:)?(net|http|https|http2|dgram|tls|child_process)($|/)';
 
 export default {
   forbidden: [
@@ -15,11 +17,32 @@ export default {
       to: { path: internalPackagePattern(['core', 'adapters', 'app', 'mcp', 'agent-pack']) },
     },
     {
+      name: 'shared-no-transport',
+      severity: 'error',
+      comment: 'shared 只放契约与 schema，不承载网络、IPC 或子进程传输实现。',
+      from: { path: packagePath('shared') },
+      to: { path: nativeTransportPattern },
+    },
+    {
       name: 'core-no-electron',
       severity: 'error',
       comment: 'core 是可独立运行的领域运行时，不得依赖 Electron。',
       from: { path: packagePath('core') },
       to: { path: '(^|/)electron($|/|@)' },
+    },
+    {
+      name: 'core-no-platform-ffi',
+      severity: 'error',
+      comment: 'core 通过端口访问平台能力，不直接依赖 koffi 等平台 FFI。',
+      from: { path: packagePath('core') },
+      to: { path: platformFfiPattern },
+    },
+    {
+      name: 'core-no-child-process',
+      severity: 'error',
+      comment: 'core 不直接启动外部命令；平台命令属于 adapters 的端口实现。',
+      from: { path: packagePath('core') },
+      to: { path: '^(node:)?child_process$' },
     },
     {
       name: 'core-no-host-sdk',
