@@ -1,15 +1,8 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { connect } from 'node:net';
-import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startCore, type CoreLogger, type CoreRuntime } from '@wewant-memory/core';
-import {
-  RUNTIME_DESCRIPTOR_FILE_NAME,
-  coreIpcResponseSchema,
-  problemDetailsSchema,
-  runtimeDescriptorSchema,
-  type RuntimeDescriptor,
-} from '@wewant-memory/shared';
+import { coreIpcResponseSchema, problemDetailsSchema } from '@wewant-memory/shared';
 import {
   createGitCliAdapter,
   createRuntimeSecurity,
@@ -22,6 +15,7 @@ import {
   createTempDir,
 } from './support/fixtures';
 import { pingCore } from '@wewant-memory/mcp';
+import { descriptorPath, readDescriptor } from './support/runtime';
 import {
   extractAcesFromSddl,
   getCanonicalCurrentUserAces,
@@ -60,19 +54,10 @@ function createCoreOptions(dataDir: string, logger?: CoreLogger) {
   };
 }
 
-function descriptorPath(dataDir: string): string {
-  return join(dataDir, RUNTIME_DESCRIPTOR_FILE_NAME);
-}
-
 async function startRuntime(dataDir: string): Promise<CoreRuntime> {
   const runtime = await startCore(createCoreOptions(dataDir));
   startedRuntimes.push(runtime);
   return runtime;
-}
-
-function readDescriptor(dataDir: string): RuntimeDescriptor {
-  const path = descriptorPath(dataDir);
-  return runtimeDescriptorSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
 }
 
 function sendRawPipeRequest(pipeName: string, requestLine: string): Promise<unknown> {

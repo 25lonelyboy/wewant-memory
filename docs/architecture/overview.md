@@ -29,7 +29,8 @@
 │   ├── mcp/           # stdio shim 与 MCP 工具定义
 │   └── agent-pack/    # skills、hooks、Claude Code / Qoder 安装器、conformance 测试
 ├── tests/
-│   └── fixtures/      # 小型 Git 夹具仓库
+│   ├── fixtures/      # dependency-rules 违规夹具
+│   └── support/       # 共享测试辅助：临时目录、夹具 Git 仓、假 provider、Electron/MCP 启动与结果解析
 ├── docs/
 │   ├── adr/
 │   ├── agents/
@@ -91,34 +92,19 @@
 - 未来能力只在文档与 ADR 留接缝，不预建抽象：多分支、远程克隆、服务端同步、CLI、提案层、eval、更多宿主、多语言并行。
 - 不为假设性需求增加抽象层或配置开关。
 
-## 9. 骨架期范围
-
-骨架期只立可强制约束，不含业务用例：
-
-1. pnpm workspace 与包骨架、严格 TS、lint/format、CI。
-2. `shared` 契约（ID、时间、ProblemDetails、日志、zod、runtime 描述）。
-3. `core` 生命周期、端口、时钟。
-4. SQLite 迁移器、WAL、单写队列与初始迁移。
-5. Electron 壳：单实例锁、窗口、托盘、显式退出、core utility process、renderer 握手。
-6. MCP shim：stdio、`ping` 工具、运行时发现、命名管道鉴权、应用未运行与版本不匹配报错。
-7. 测试夹具：临时 SQLite、夹具 Git 仓、假模型与假 embedding provider。
-8. 每个切片一条红绿证明。
-
-骨架期不做：生成流水线、三件套数据模型与业务表、真实 embedding 模型、宿主安装器、业务 UI 页面。
-
-## 10. 测试与 CI
+## 9. 测试与 CI
 
 - 单元：Vitest。集成：临时 SQLite + 夹具 Git 仓 + 假模型与假 embedding provider。端到端：Playwright 跑 Electron 与“宿主 → shim → core”链路。宿主安装器：`agent-pack` conformance 测试。
 - 测试不联网、可重复；导出与检索用固定夹具断言。
-- CI：GitHub Actions Windows，PR 与 push 跑 typecheck、lint、test、build。
+- CI：GitHub Actions Windows；`pull_request` 与 `push`（仅 `main`）跑 typecheck、lint、test、build。
 - 暂不设硬覆盖率门槛；新增行为必须带测试，覆盖报告用于观察。
 
-## 11. 打包与运行
+## 10. 打包与运行
 
 - electron-builder 产出 Windows x64 未签名 NSIS 安装包，可选便携 zip；V1 不做应用自身的自动更新；代码签名留到有证书后。
 - 应用单实例；关闭窗口进托盘，显式退出停止 core。
 
-## 12. 待定
+## 11. 待定
 
 - 许可与开源策略。
 - 应用名与品牌。

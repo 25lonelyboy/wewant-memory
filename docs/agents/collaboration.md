@@ -22,7 +22,7 @@
 - Agent 绝不执行 push、开 PR、合并或改远端，除非用户明确授权。
 - 每个切片从最新 `main` 建 feature 分支，提交落在 feature 分支；首次推送用 `git push -u origin HEAD:<branch>`，避免把 upstream 设为 `origin/main`。
 - 推送代码变更走 feature 分支 + PR；`main` 始终保持可构建。
-- 提交信息用 Conventional Commits：`type(scope): 中文摘要`。type 用 `feat/fix/docs/refactor/test/chore/perf/build/ci`；scope 用包名或 `docs`（如 `core/adapters/shared/app/mcp/agent-pack/docs`）。正文说明“为什么”。
+- 提交信息用 Conventional Commits：`type(scope): 中文摘要`。type 用 `feat/fix/docs/refactor/test/chore/perf/build/ci`；scope 用包名、`workspace`（根级跨包改动）或 `docs`（如 `core/adapters/shared/app/mcp/agent-pack/workspace/docs`）。正文说明“为什么”。
 
 ## 4. PR
 
@@ -44,6 +44,7 @@
 ## 6. 测试与 CI
 
 - 单元：Vitest；集成：临时 SQLite + 夹具 Git 仓 + 假模型与假 embedding；端到端：Playwright（Electron 与 MCP shim 链路）；宿主安装器：conformance 测试。
+- 共享测试辅助放 `tests/support/`（临时目录、夹具 Git 仓、假 provider、runtime 描述读写、Electron 与 MCP 启动/结果解析）；新测试直接复用，不在测试文件内复制辅助。
 - CI：GitHub Actions Windows；`pull_request` 与 `push`（仅 `main`）跑 typecheck、lint、test、build；合并前确认 PR 的 `pull_request` `check` 通过，合并后确认 `main` 的 `push` `check` 通过。
 - 根 `pnpm test` 先构建，再单进程执行 `pnpm exec install-electron` 预置 Electron 二进制，最后运行 Vitest；Electron 首次 `require('electron')` 会惰性下载并解压，不要把这个下载留给并行测试 worker。
 - 依赖方向门禁以 `.dependency-cruiser.mjs` 为源：每条 forbidden 规则必须在 `tests/fixtures/dependency-rules` 有违规夹具（测试会校验规则覆盖）；规则模式匹配模块名或已安装后的 `node_modules` 路径，不用 `^name` 锚定根路径；排除 `dist/out/coverage`。新增包、依赖或规则后跑 `pnpm lint` 与 `pnpm test`。
