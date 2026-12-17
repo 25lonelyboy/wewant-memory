@@ -29,7 +29,8 @@
 - PR 单位是可评审切片，可跨 issue；不要把每个小任务拆成单独 PR。
 - PR 正文按 `.github/pull_request_template.md`：`Summary`（Why / What）、`Evidence`（Before / After）、`Merge Danger`（Door / Blast Radius）；用 `Closes #n` 关联 issue。
 - 关联 issue；不含密钥与用户配置原文。
-- 合并前：DoD 全部通过；单向门需 ADR 链接；同一提交的 `push` 与 `pull_request` 两个 CI run 都通过。
+- `main` 受 ruleset 保护：必须经 PR、required status check `check`、禁止删除与强推。
+- 合并前：DoD 全部通过；单向门需 ADR 链接；`pull_request` 的 `check` 通过。
 
 ## 5. Definition of Done
 
@@ -43,7 +44,7 @@
 ## 6. 测试与 CI
 
 - 单元：Vitest；集成：临时 SQLite + 夹具 Git 仓 + 假模型与假 embedding；端到端：Playwright（Electron 与 MCP shim 链路）；宿主安装器：conformance 测试。
-- CI：GitHub Actions Windows；PR 与 push 跑 typecheck、lint、test、build；合并前确认 `push` 与 `pull_request` 两个 run 都通过。
+- CI：GitHub Actions Windows；`pull_request` 与 `push`（仅 `main`）跑 typecheck、lint、test、build；合并前确认 PR 的 `pull_request` `check` 通过，合并后确认 `main` 的 `push` `check` 通过。
 - 根 `pnpm test` 先构建，再单进程执行 `pnpm exec install-electron` 预置 Electron 二进制，最后运行 Vitest；Electron 首次 `require('electron')` 会惰性下载并解压，不要把这个下载留给并行测试 worker。
 - 依赖方向门禁以 `.dependency-cruiser.mjs` 为源：每条 forbidden 规则必须在 `tests/fixtures/dependency-rules` 有违规夹具（测试会校验规则覆盖）；规则模式匹配模块名或已安装后的 `node_modules` 路径，不用 `^name` 锚定根路径；排除 `dist/out/coverage`。新增包、依赖或规则后跑 `pnpm lint` 与 `pnpm test`。
 - Windows CI 环境：`windows-latest` 以管理员（RID 500）运行，SDDL 会把当前用户规范化成 `LA`，PowerShell `Get-Acl` 可能返回空。ACL 断言使用与实现同一套 Win32 API 并规范化 ACE；文件与命名管道 DACL 统一用 `SetKernelObjectSecurity` 收紧，不以 `icacls` 作为“仅当前用户”的保证。含 PowerShell 探针或进程启动的集成测试显式设置足够超时（如 30s）；`afterEach` 先兜底停止 core 再删除临时目录，避免 `EPERM` 掩盖主错误。
