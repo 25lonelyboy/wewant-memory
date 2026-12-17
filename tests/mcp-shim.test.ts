@@ -16,7 +16,7 @@ import {
 import { startFakeCoreIpcServer, type FakeCoreIpcServer } from './support/fake-core-ipc';
 import { parseToolText, readProblem } from './support/mcp-result';
 import { descriptorPath, readDescriptor, writeDescriptor } from './support/runtime';
-import { startShimClient, type ShimClient } from './support/shim-client';
+import { startShimClient, type ShimClient, type ShimEntry } from './support/shim-client';
 
 const tempDirs: string[] = [];
 const startedRuntimes: CoreRuntime[] = [];
@@ -56,8 +56,8 @@ async function startRuntime(dataDir: string): Promise<CoreRuntime> {
   return runtime;
 }
 
-async function startShim(dataDir: string): Promise<ShimClient> {
-  const shim = await startShimClient(dataDir);
+async function startShim(dataDir: string, entry: ShimEntry = 'source'): Promise<ShimClient> {
+  const shim = await startShimClient(dataDir, entry);
   shimClients.push(shim);
   return shim;
 }
@@ -115,6 +115,26 @@ describe('MCP shim（真实 stdio MCP 客户端 seam）', () => {
       await runtime.stop();
     },
   );
+
+  it('构建产物入口 dist/shim/main.mjs 经真实 MCP 客户端可 ping', { timeout: 30_000 }, async () => {
+    const dataDir = makeTempDir();
+    const runtime = await startRuntime(dataDir);
+    const descriptor = readDescriptor(dataDir);
+    const shim = await startShim(dataDir, 'dist');
+
+    const { tools } = await shim.client.listTools();
+    expect(tools.map((tool) => tool.name)).toContain('ping');
+
+    const result = await shim.callPing();
+    expect(result.isError).toBeFalsy();
+    expect(parseToolText(result)).toEqual({
+      pid: process.pid,
+      protocolVersion: descriptor.protocolVersion,
+      schemaVersion: '001_initial',
+    });
+
+    await runtime.stop();
+  });
 
   it(
     '无 runtime 描述时 ping 在有界时间内返回 core 未运行的 MCP 错误',

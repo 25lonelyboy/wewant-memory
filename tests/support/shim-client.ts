@@ -6,9 +6,14 @@ import { SHIM_RUNTIME_DIR_ENV } from '@wewant-memory/mcp';
 import { inheritedEnv } from './runtime';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-const shimEntryPath = fileURLToPath(
+const sourceShimEntryPath = fileURLToPath(
   new URL('../../packages/mcp/src/shim/main.ts', import.meta.url),
 );
+const distShimEntryPath = fileURLToPath(
+  new URL('../../packages/mcp/dist/shim/main.mjs', import.meta.url),
+);
+
+export type ShimEntry = 'source' | 'dist';
 
 export interface ShimClient {
   client: Client;
@@ -16,10 +21,13 @@ export interface ShimClient {
   close(): Promise<void>;
 }
 
-export async function startShimClient(runtimeDir: string): Promise<ShimClient> {
+export async function startShimClient(
+  runtimeDir: string,
+  entry: ShimEntry = 'source',
+): Promise<ShimClient> {
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: ['--import', 'tsx', shimEntryPath],
+    args: entry === 'dist' ? [distShimEntryPath] : ['--import', 'tsx', sourceShimEntryPath],
     cwd: repoRoot,
     env: inheritedEnv({ [SHIM_RUNTIME_DIR_ENV]: runtimeDir }),
     stderr: 'pipe',
