@@ -1,17 +1,7 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startCore, type CoreLogger, type CoreRuntime } from '@wewant-memory/core';
-import {
-  CORE_PROTOCOL_VERSION,
-  RUNTIME_DESCRIPTOR_FILE_NAME,
-  newUuidV7,
-  problemDetailsSchema,
-  runtimeDescriptorSchema,
-  type ProblemDetails,
-  type RuntimeDescriptor,
-} from '@wewant-memory/shared';
+import { CORE_PROTOCOL_VERSION, newUuidV7 } from '@wewant-memory/shared';
 import {
   createGitCliAdapter,
   createRuntimeSecurity,
@@ -24,6 +14,8 @@ import {
   createTempDir,
 } from './support/fixtures';
 import { startFakeCoreIpcServer, type FakeCoreIpcServer } from './support/fake-core-ipc';
+import { parseToolText, readProblem } from './support/mcp-result';
+import { descriptorPath, readDescriptor, writeDescriptor } from './support/runtime';
 import { startShimClient, type ShimClient } from './support/shim-client';
 
 const tempDirs: string[] = [];
@@ -58,10 +50,6 @@ function createCoreOptions(dataDir: string) {
   };
 }
 
-function descriptorPath(dataDir: string): string {
-  return join(dataDir, RUNTIME_DESCRIPTOR_FILE_NAME);
-}
-
 async function startRuntime(dataDir: string): Promise<CoreRuntime> {
   const runtime = await startCore(createCoreOptions(dataDir));
   startedRuntimes.push(runtime);
@@ -72,28 +60,6 @@ async function startShim(dataDir: string): Promise<ShimClient> {
   const shim = await startShimClient(dataDir);
   shimClients.push(shim);
   return shim;
-}
-
-function readDescriptor(dataDir: string): RuntimeDescriptor {
-  return runtimeDescriptorSchema.parse(JSON.parse(readFileSync(descriptorPath(dataDir), 'utf8')));
-}
-
-function writeDescriptor(dataDir: string, descriptor: RuntimeDescriptor): void {
-  writeFileSync(descriptorPath(dataDir), JSON.stringify(descriptor), 'utf8');
-}
-
-function parseToolText(result: CallToolResult): unknown {
-  const textBlocks = result.content.filter((block) => block.type === 'text');
-  expect(textBlocks).toHaveLength(1);
-  const block = textBlocks[0];
-  if (block === undefined) {
-    throw new Error('Expected a single text content block');
-  }
-  return JSON.parse(block.text);
-}
-
-function readProblem(result: CallToolResult): ProblemDetails {
-  return problemDetailsSchema.parse(parseToolText(result));
 }
 
 afterEach(async () => {

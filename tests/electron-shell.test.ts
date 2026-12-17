@@ -1,21 +1,18 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
+import { existsSync, rmSync } from 'node:fs';
+import type { ElectronApplication, Page } from 'playwright';
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  RUNTIME_DESCRIPTOR_FILE_NAME,
-  runtimeDescriptorSchema,
-  type RuntimeDescriptor,
-} from '@wewant-memory/shared';
+import { appDir, electronExecutablePath, launchElectronApp } from './support/electron';
 import { createTempDir } from './support/fixtures';
-
-const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-const appDir = join(repoRoot, 'packages', 'app');
-const appRequire = createRequire(join(appDir, 'package.json'));
-const electronExecutablePath = appRequire('electron') as string;
+import {
+  delay,
+  descriptorPath,
+  inheritedEnv,
+  isProcessAlive,
+  readDescriptor,
+  waitFor,
+  waitForChildExit,
+} from './support/runtime';
 
 const tempDirs: string[] = [];
 const launchedApps: ElectronApplication[] = [];
@@ -27,38 +24,6 @@ function makeTempDir(): string {
   return dir;
 }
 
-function inheritedEnv(overrides: Record<string, string>): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined) {
-      env[key] = value;
-    }
-  }
-  return { ...env, ...overrides };
-}
-
-function descriptorPath(runtimeDir: string): string {
-  return join(runtimeDir, RUNTIME_DESCRIPTOR_FILE_NAME);
-}
-
-function readDescriptor(runtimeDir: string): RuntimeDescriptor {
-  return runtimeDescriptorSchema.parse(
-    JSON.parse(readFileSync(descriptorPath(runtimeDir), 'utf8')),
-  );
-}
-
-function isProcessAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error) {
-      return (error as { code?: unknown }).code === 'EPERM';
-    }
-    return false;
-  }
-}
-
 function mainProcessPid(app: ElectronApplication): number {
   const pid = app.process().pid;
   if (pid === undefined) {
@@ -67,39 +32,8 @@ function mainProcessPid(app: ElectronApplication): number {
   return pid;
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function waitFor<T>(
-  check: () => Promise<T> | T,
-  predicate: (value: T) => boolean,
-  description: string,
-  timeoutMs = 15_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  let lastValue: T | undefined;
-  while (Date.now() < deadline) {
-    try {
-      lastValue = await check();
-      if (predicate(lastValue)) {
-        return lastValue;
-      }
-    } catch {
-      // 轮询期间对象可能尚未就绪
-    }
-    await delay(100);
-  }
-  throw new Error(`Timed out waiting for ${description}; last value: ${JSON.stringify(lastValue)}`);
-}
-
 async function launchApp(runtimeDir: string): Promise<{ app: ElectronApplication; window: Page }> {
-  const app = await electron.launch({
-    executablePath: electronExecutablePath,
-    args: [appDir],
-    env: inheritedEnv({ WEWANT_MEMORY_RUNTIME_DIR: runtimeDir }),
-    timeout: 30_000,
-  });
+  const app = await launchElectronApp(runtimeDir);
   launchedApps.push(app);
   const window = await app.firstWindow({ timeout: 30_000 });
   await window.locator('[data-core-state="ready"]').waitFor({ timeout: 30_000 });
@@ -114,21 +48,6 @@ function spawnSecondInstance(runtimeDir: string): ChildProcess {
   });
   spawnedProcesses.push(child);
   return child;
-}
-
-async function waitForExit(child: ChildProcess, timeoutMs = 15_000): Promise<number | null> {
-  if (child.exitCode !== null) {
-    return child.exitCode;
-  }
-  return new Promise<number | null>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error('Timed out waiting for second Electron instance to exit'));
-    }, timeoutMs);
-    child.once('exit', (code) => {
-      clearTimeout(timer);
-      resolve(code);
-    });
-  });
 }
 
 function readBridgeStatus(window: Page): Promise<unknown> {
@@ -288,7 +207,11 @@ describe('Electron 壳（真实应用 + Playwright seam）', () => {
       const mainPid = mainProcessPid(app);
 
       const second = spawnSecondInstance(runtimeDir);
-      const exitCode = await waitForExit(second);
+      const exitCode = await waitForChildExit(
+        second,
+        'Timed out waiting for second Electron instance to exit',
+        15_000,
+      );
       expect(exitCode).toBe(0);
 
       expect(app.process().exitCode).toBeNull();
@@ -342,7 +265,13 @@ describe('Electron 壳（真实应用 + Playwright seam）', () => {
     });
 
     const second = spawnSecondInstance(runtimeDir);
-    expect(await waitForExit(second)).toBe(0);
+    expect(
+      await waitForChildExit(
+        second,
+        'Timed out waiting for second Electron instance to exit',
+        15_000,
+      ),
+    ).toBe(0);
 
     await waitFor(
       () =>
