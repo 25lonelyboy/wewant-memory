@@ -3,7 +3,7 @@ import eslintConfigPrettier from 'eslint-config-prettier';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-const tsFiles = ['**/*.ts'];
+const tsFiles = ['**/*.{ts,tsx}'];
 
 export default tseslint.config(
   {
@@ -39,7 +39,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/app/src/renderer/**/*.ts'],
+    files: ['packages/app/src/renderer/**/*.{ts,tsx}'],
     languageOptions: {
       globals: {
         ...globals.browser,

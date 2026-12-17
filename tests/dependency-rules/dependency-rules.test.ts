@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 interface Violation {
@@ -74,10 +73,15 @@ describe('dependency direction gate', () => {
   ];
 
   it('has a violation fixture for every forbidden rule', async () => {
-    const configSource = await readFile(join(repoRoot, '.dependency-cruiser.mjs'), 'utf8');
-    const ruleNames = Array.from(configSource.matchAll(/name:\s*'([^']+)'/g), (match) => match[1]);
+    const configUrl = pathToFileURL(join(repoRoot, '.dependency-cruiser.mjs')).href;
+    const configModule = (await import(configUrl)) as {
+      default?: { forbidden?: { name?: unknown }[] };
+    };
+    const ruleNames = (configModule.default?.forbidden ?? [])
+      .map((rule) => rule.name)
+      .filter((name): name is string => typeof name === 'string');
     const fixtureRules = new Set(expectedViolations.map(([rule]) => rule));
-    expect(ruleNames.filter((name) => name !== undefined && !fixtureRules.has(name))).toEqual([]);
+    expect(ruleNames.filter((name) => !fixtureRules.has(name))).toEqual([]);
     expect(fixtureRules.size).toBeGreaterThan(0);
   });
 
