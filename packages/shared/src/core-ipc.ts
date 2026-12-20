@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import { problemDetailsSchema, type ProblemDetails } from './problem-details';
 
-export const CORE_PROTOCOL_VERSION = '1';
-export const CORE_IPC_DEFAULT_TIMEOUT_MS = 3000;
 export const CORE_IPC_MAX_MESSAGE_BYTES = 64 * 1024;
 
 export const CORE_IPC_ERROR_CODES = {
