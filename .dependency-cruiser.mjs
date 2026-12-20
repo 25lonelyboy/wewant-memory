@@ -14,6 +14,13 @@ export default {
       severity: 'error',
       comment: 'shared 只放共享契约，不依赖任何内部包。',
       from: { path: packagePath('shared') },
+      to: { path: internalPackagePattern(['core', 'ipc', 'adapters', 'app', 'mcp', 'agent-pack']) },
+    },
+    {
+      name: 'ipc-internal-direction',
+      severity: 'error',
+      comment: 'ipc 只依赖 shared，不得反向依赖领域、实现或消费者包。',
+      from: { path: packagePath('ipc') },
       to: { path: internalPackagePattern(['core', 'adapters', 'app', 'mcp', 'agent-pack']) },
     },
     {
@@ -68,9 +75,9 @@ export default {
     {
       name: 'core-internal-direction',
       severity: 'error',
-      comment: 'core 只能依赖 shared，不得反向依赖消费者或实现层。',
+      comment: 'core 只能依赖 shared，不得反向依赖 ipc、消费者或实现层。',
       from: { path: packagePath('core') },
-      to: { path: internalPackagePattern(['adapters', 'app', 'mcp', 'agent-pack']) },
+      to: { path: internalPackagePattern(['ipc', 'adapters', 'app', 'mcp', 'agent-pack']) },
     },
     {
       name: 'adapters-internal-direction',

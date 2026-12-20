@@ -55,7 +55,9 @@ describe('dependency direction gate', () => {
 
   const expectedViolations: [rule: string, from: string][] = [
     ['shared-no-internal', `${fixturesDir}/shared/src/imports-internal.ts`],
+    ['shared-no-internal', `${fixturesDir}/shared/src/imports-ipc.ts`],
     ['shared-no-transport', `${fixturesDir}/shared/src/imports-transport.ts`],
+    ['ipc-internal-direction', `${fixturesDir}/ipc/src/imports-core.ts`],
     ['core-no-electron', `${fixturesDir}/core/src/imports-electron.ts`],
     ['core-no-platform-ffi', `${fixturesDir}/core/src/imports-platform-ffi.ts`],
     ['core-no-child-process', `${fixturesDir}/core/src/imports-child-process.ts`],
@@ -63,6 +65,7 @@ describe('dependency direction gate', () => {
     ['core-no-storage-driver', `${fixturesDir}/core/src/imports-storage-driver.ts`],
     ['core-no-model-sdk', `${fixturesDir}/core/src/imports-model-sdk.ts`],
     ['core-internal-direction', `${fixturesDir}/core/src/imports-adapters.ts`],
+    ['core-internal-direction', `${fixturesDir}/core/src/imports-ipc.ts`],
     ['adapters-internal-direction', `${fixturesDir}/adapters/src/imports-app.ts`],
     ['app-internal-direction', `${fixturesDir}/app/src/imports-mcp.ts`],
     ['mcp-no-sqlite-driver', `${fixturesDir}/mcp/src/imports-sqlite.ts`],

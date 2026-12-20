@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
+  APP_VERSION,
   serializeProblemDetails,
   type CoreIpcOutcome,
   type CoreIpcPingResult,
@@ -31,7 +32,7 @@ function pingToolResult(outcome: CoreIpcOutcome<CoreIpcPingResult>) {
 }
 
 export function createShimServer(options: ShimServerOptions): McpServer {
-  const server = new McpServer({ name: 'wewant-memory', version: '0.0.0' });
+  const server = new McpServer({ name: 'wewant-memory', version: APP_VERSION });
   server.registerTool(
     PING_TOOL_NAME,
     {

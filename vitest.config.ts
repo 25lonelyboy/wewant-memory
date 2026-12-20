@@ -25,6 +25,10 @@ export default defineConfig({
         replacement: packageSource('./packages/core/src/index.ts'),
       },
       {
+        find: /^@wewant-memory\/ipc$/,
+        replacement: packageSource('./packages/ipc/src/index.ts'),
+      },
+      {
         find: /^@wewant-memory\/adapters$/,
         replacement: packageSource('./packages/adapters/src/index.ts'),
       },
