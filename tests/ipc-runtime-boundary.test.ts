@@ -106,7 +106,7 @@ describe('ipc 运行时边界（真实命名管道 × 真实 Windows ACL）', ()
         pipeName: boundary.pipeName,
         pid: process.pid,
         token: boundary.token,
-        protocolVersion: descriptor.protocolVersion,
+        protocolVersion: CORE_PROTOCOL_VERSION,
       });
       expect(existsSync(join(runtimeDir, RUNTIME_DESCRIPTOR_FILE_NAME))).toBe(true);
       expect(existsSync(join(runtimeDir, INSTALL_TOKEN_FILE_NAME))).toBe(true);

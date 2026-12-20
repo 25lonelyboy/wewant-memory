@@ -46,7 +46,7 @@ export interface IpcServerOptions {
   readonly token: string;
   readonly protocolVersion?: string;
   readonly operations: readonly IpcOperationRegistration[];
-  readonly security?: BoundarySecurityPort;
+  readonly security: BoundarySecurityPort;
 }
 
 export interface IpcServer {
@@ -393,13 +393,11 @@ export async function startIpcServer(options: IpcServerOptions): Promise<IpcServ
       }
     });
 
-  if (options.security !== undefined) {
-    try {
-      await options.security.restrictNamedPipeToCurrentUser(options.pipeName);
-    } catch (error) {
-      await closeServer();
-      throw error;
-    }
+  try {
+    await options.security.restrictNamedPipeToCurrentUser(options.pipeName);
+  } catch (error) {
+    await closeServer();
+    throw error;
   }
 
   let closePromise: Promise<void> | null = null;

@@ -12,7 +12,6 @@ export interface IpcBoundaryOptions {
   readonly runtimeDir: string;
   readonly security: BoundarySecurityPort;
   readonly operations: readonly IpcOperationRegistration[];
-  readonly protocolVersion?: string;
 }
 
 export interface IpcBoundary {
@@ -24,7 +23,7 @@ export interface IpcBoundary {
 
 export async function startIpcBoundary(options: IpcBoundaryOptions): Promise<IpcBoundary> {
   const { runtimeDir, security, operations } = options;
-  const protocolVersion = options.protocolVersion ?? CORE_PROTOCOL_VERSION;
+  const protocolVersion = CORE_PROTOCOL_VERSION;
   const token = await ensureInstallToken(runtimeDir, security);
   const pipeName = createPipeName();
   const server = await startIpcServer({
