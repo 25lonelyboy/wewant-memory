@@ -361,6 +361,12 @@ describe('ipc 请求校验顺序与错误', () => {
       code: IPC_ERROR_CODES.invalidRequest,
     });
 
+    const unknownField = { ...validRequest, extra: true };
+    expectErrorResponse(await sendRawRequest(server.pipeName, JSON.stringify(unknownField)), {
+      status: 400,
+      code: IPC_ERROR_CODES.invalidRequest,
+    });
+
     const missingParams: Record<string, unknown> = { ...validRequest };
     delete missingParams['params'];
     expectErrorResponse(await sendRawRequest(server.pipeName, JSON.stringify(missingParams)), {
@@ -622,6 +628,18 @@ describe('ipc 客户端响应校验', () => {
     ],
   ])('%s 返回 ipc.invalid_response', async (_label, response) => {
     const raw = await startRawPipeServer(() => response);
+    const client = createIpcClient({ pipeName: raw.pipeName, token: TOKEN });
+
+    const outcome = await client.invoke(echoOperation, { text: 'hi' });
+
+    expectProblem(outcome, IPC_ERROR_CODES.invalidResponse, 502);
+  });
+
+  it('响应在换行前被截断时返回 ipc.invalid_response', async () => {
+    const raw = await startRawPipeServer((_line, socket) => {
+      socket.end('{"ok":true,"result":{"text":"hi"}}');
+      return undefined;
+    });
     const client = createIpcClient({ pipeName: raw.pipeName, token: TOKEN });
 
     const outcome = await client.invoke(echoOperation, { text: 'hi' });

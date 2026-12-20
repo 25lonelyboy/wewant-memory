@@ -172,6 +172,8 @@ function buildOperationResponse(
   return internalErrorResponse();
 }
 
+const REQUEST_FRAME_KEYS = new Set(['protocolVersion', 'token', 'method', 'requestId', 'params']);
+
 async function handleRequestLine(server: PreparedServer, line: string): Promise<IpcResponse> {
   let payload: unknown;
   try {
@@ -181,6 +183,9 @@ async function handleRequestLine(server: PreparedServer, line: string): Promise<
   }
   if (!isRecord(payload)) {
     return invalidRequestResponse('Request body must be a JSON object');
+  }
+  if (Object.keys(payload).some((key) => !REQUEST_FRAME_KEYS.has(key))) {
+    return invalidRequestResponse('Request did not match the core IPC frame schema');
   }
   const requestId = payload['requestId'];
   if (typeof requestId !== 'string' || requestId.length === 0) {
@@ -312,6 +317,14 @@ export async function startIpcServer(options: IpcServerOptions): Promise<IpcServ
       }
     };
 
+    const failRequestTooLarge = (): void => {
+      buffer = '';
+      overloaded = true;
+      queue = queue.then(() => {
+        sendAndEnd(requestTooLargeResponse());
+      });
+    };
+
     socket.on('data', (chunk: Buffer) => {
       if (finished || overloaded) {
         return;
@@ -322,11 +335,7 @@ export async function startIpcServer(options: IpcServerOptions): Promise<IpcServ
         const rawLine = buffer.slice(0, newlineIndex);
         buffer = buffer.slice(newlineIndex + 1);
         if (Buffer.byteLength(rawLine, 'utf8') > CORE_IPC_REQUEST_MAX_BYTES) {
-          buffer = '';
-          overloaded = true;
-          queue = queue.then(() => {
-            sendAndEnd(requestTooLargeResponse());
-          });
+          failRequestTooLarge();
           return;
         }
         const line = rawLine.trim();
@@ -349,11 +358,7 @@ export async function startIpcServer(options: IpcServerOptions): Promise<IpcServ
         newlineIndex = buffer.indexOf('\n');
       }
       if (Buffer.byteLength(buffer, 'utf8') > CORE_IPC_REQUEST_MAX_BYTES) {
-        buffer = '';
-        overloaded = true;
-        queue = queue.then(() => {
-          sendAndEnd(requestTooLargeResponse());
-        });
+        failRequestTooLarge();
       }
     });
   });

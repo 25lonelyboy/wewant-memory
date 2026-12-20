@@ -152,7 +152,11 @@ function invokeOperation<Input extends z.ZodType, Output extends z.ZodType>(
       finish({ ok: true, result: parsedResult.data });
     });
 
-    socket.on('end', () => {
+    const finishConnectionClosed = (): void => {
+      if (buffer.length > 0) {
+        failInvalidResponse('Core IPC response ended before a complete line');
+        return;
+      }
       finish({
         ok: false,
         error: createProblemDetails({
@@ -163,20 +167,10 @@ function invokeOperation<Input extends z.ZodType, Output extends z.ZodType>(
           context: { reason: 'connection_closed' },
         }),
       });
-    });
+    };
 
-    socket.on('close', () => {
-      finish({
-        ok: false,
-        error: createProblemDetails({
-          status: 503,
-          code: IPC_ERROR_CODES.coreNotRunning,
-          title: 'Core is not running',
-          detail: 'Core closed the connection before responding',
-          context: { reason: 'connection_closed' },
-        }),
-      });
-    });
+    socket.on('end', finishConnectionClosed);
+    socket.on('close', finishConnectionClosed);
 
     socket.on('error', (error: Error) => {
       const reason = errorCodeOf(error, 'connect_failed');
