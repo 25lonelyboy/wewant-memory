@@ -1,6 +1,6 @@
 # 进程模型与 MCP 接入
 
-- 状态：accepted
+- 状态：accepted（本地 IPC 服务由 [ADR-0008](./0008-core-operation-contract-and-transport.md) 细化：传输归 `ipc` 模块，由组合根装配）
 - 日期：2026-12-14
 
 **上下文**：应用需要关闭窗口后继续长任务、单点持有数据库、向 Claude Code 与 Qoder 暴露 stdio MCP，并在应用未运行时明确报错；未来可能增加 CLI 或 daemon。
