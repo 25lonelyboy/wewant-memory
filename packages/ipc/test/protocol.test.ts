@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createProblemDetails } from '@wewant-memory/shared';
-import { IPC_ERROR_CODES, ipcRequestFrameSchema, ipcResponseSchema } from '../src/index';
+import {
+  CORE_IPC_EVENTS_SUBSCRIBE_METHOD,
+  IPC_ERROR_CODES,
+  ipcEventFrameSchema,
+  ipcEventSubscribeParamsSchema,
+  ipcEventSubscribeResultSchema,
+  ipcRequestFrameSchema,
+  ipcResponseSchema,
+} from '../src/index';
 
 describe('ipc 一元帧契约', () => {
   it('请求帧要求 protocolVersion、token、method、requestId 与 JSON params', () => {
@@ -62,5 +70,75 @@ describe('ipc 一元帧契约', () => {
     expect(IPC_ERROR_CODES.invalidResponse).toBe('ipc.invalid_response');
     expect(IPC_ERROR_CODES.coreNotRunning).toBe('core.not_running');
     expect(IPC_ERROR_CODES.coreTimeout).toBe('core.timeout');
+  });
+});
+
+describe('ipc 事件订阅帧契约', () => {
+  it('保留方法名为 events.subscribe，订阅参数接受可省略的 topics 过滤', () => {
+    expect(CORE_IPC_EVENTS_SUBSCRIBE_METHOD).toBe('events.subscribe');
+    expect(ipcEventSubscribeParamsSchema.parse({})).toEqual({});
+    expect(ipcEventSubscribeParamsSchema.parse({ topics: ['run.progress'] })).toEqual({
+      topics: ['run.progress'],
+    });
+
+    const invalid: unknown[] = [
+      null,
+      [],
+      { topics: 'run.progress' },
+      { topics: [] },
+      { topics: [''] },
+      { topics: [1] },
+      { extra: true },
+    ];
+    for (const value of invalid) {
+      expect(ipcEventSubscribeParamsSchema.safeParse(value).success).toBe(false);
+    }
+  });
+
+  it('订阅确认结果只接受 subscribed: true', () => {
+    expect(ipcEventSubscribeResultSchema.parse({ subscribed: true })).toEqual({
+      subscribed: true,
+    });
+    const invalid: unknown[] = [
+      null,
+      {},
+      { subscribed: false },
+      { subscribed: true, topics: [] },
+      { subscribed: 'true' },
+    ];
+    for (const value of invalid) {
+      expect(ipcEventSubscribeResultSchema.safeParse(value).success).toBe(false);
+    }
+  });
+
+  it('事件行带 type: event 与共享事件信封字段', () => {
+    const event = {
+      type: 'event',
+      seq: 1,
+      topic: 'run.progress',
+      projectId: 'project-1',
+      runId: 'run-1',
+      data: { phase: 'generate' },
+    };
+    expect(ipcEventFrameSchema.parse(event)).toEqual(event);
+    const minimal = { type: 'event', seq: 2, topic: 'project.updated', data: [] };
+    expect(ipcEventFrameSchema.parse(minimal)).toEqual(minimal);
+
+    const withoutType: Record<string, unknown> = { ...event };
+    delete withoutType['type'];
+    const invalid: unknown[] = [
+      withoutType,
+      { ...event, type: 'response' },
+      { ...event, seq: 0 },
+      { ...event, topic: '' },
+      { ...event, projectId: '' },
+      { ...event, runId: '' },
+      { ...event, data: undefined },
+      { ...event, extra: true },
+      null,
+    ];
+    for (const value of invalid) {
+      expect(ipcEventFrameSchema.safeParse(value).success).toBe(false);
+    }
   });
 });

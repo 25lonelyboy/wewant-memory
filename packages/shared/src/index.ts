@@ -7,5 +7,6 @@ export * from './version';
 export * from './runtime-descriptor';
 export * from './core-ipc';
 export * from './core-operations';
+export * from './core-events';
 export * from './runtime-dir';
 export * from './app-ipc';

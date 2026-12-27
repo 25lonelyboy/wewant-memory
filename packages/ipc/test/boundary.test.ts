@@ -27,8 +27,10 @@ import {
   writeRuntimeDescriptor,
   type BoundarySecurityPort,
   type IpcBoundary,
+  type IpcEventSource,
   type RuntimeDescriptor,
 } from '../src/index';
+import { collectEvents, createSyntheticEventSource, delay } from './helpers';
 
 interface SecurityCall {
   readonly kind: 'file' | 'pipe';
@@ -98,11 +100,13 @@ function echoRegistration() {
 async function startBoundary(
   runtimeDir: string,
   security: BoundarySecurityPort,
+  eventSource?: IpcEventSource,
 ): Promise<IpcBoundary> {
   const boundary = await startIpcBoundary({
     runtimeDir,
     security,
     operations: [echoRegistration()],
+    ...(eventSource === undefined ? {} : { eventSource }),
   });
   boundaries.push(boundary);
   return boundary;
@@ -460,5 +464,107 @@ describe('ipc 边界启动助手', () => {
         { status: 503, code: IPC_ERROR_CODES.coreNotRunning },
       );
     }
+  });
+});
+
+describe('ipc 边界事件订阅', () => {
+  it(
+    '拒绝令牌缺失/错误、协议版本不匹配与非法订阅请求，合法订阅收到注入事件源的事件',
+    { timeout: 30_000 },
+    async () => {
+      const runtimeDir = makeTempDir();
+      const recording = createRecordingSecurity(runtimeDir);
+      const synthetic = createSyntheticEventSource();
+      const boundary = await startBoundary(runtimeDir, recording.port, synthetic.source);
+      const descriptor = await readRuntimeDescriptor(runtimeDir);
+      const endpoint = { pipeName: descriptor.pipeName, token: descriptor.token };
+
+      const missing = createIpcClient({ ...endpoint, token: '' }).subscribe({}, () => undefined);
+      expectProblemOutcome(await missing.ready, {
+        status: 401,
+        code: IPC_ERROR_CODES.tokenMissing,
+      });
+      await missing.closed;
+
+      const wrong = createIpcClient({ ...endpoint, token: 'wrong-token' }).subscribe(
+        {},
+        () => undefined,
+      );
+      expectProblemOutcome(await wrong.ready, {
+        status: 401,
+        code: IPC_ERROR_CODES.tokenInvalid,
+      });
+      await wrong.closed;
+
+      const mismatch = createIpcClient({ ...endpoint, protocolVersion: '999' }).subscribe(
+        {},
+        () => undefined,
+      );
+      expectProblemOutcome(await mismatch.ready, {
+        status: 400,
+        code: IPC_ERROR_CODES.protocolVersionMismatch,
+        context: { expected: descriptor.protocolVersion, received: '999' },
+      });
+      await mismatch.closed;
+
+      const invalidTopics = createIpcClient(endpoint).subscribe({ topics: [] }, () => undefined);
+      expectProblemOutcome(await invalidTopics.ready, {
+        status: 400,
+        code: IPC_ERROR_CODES.invalidRequest,
+      });
+      await invalidTopics.closed;
+      expect(synthetic.listenerCount()).toBe(0);
+
+      const { events, subscription, waitForEvents } = collectEvents(createIpcClient(endpoint), {});
+      await expect(subscription.ready).resolves.toEqual({
+        ok: true,
+        result: { subscribed: true },
+      });
+      expect(synthetic.listenerCount()).toBe(1);
+
+      synthetic.emit({ seq: 1, topic: 'run.progress', data: { phase: 'generate' } });
+      await expect(waitForEvents(1)).resolves.toEqual([
+        { seq: 1, topic: 'run.progress', data: { phase: 'generate' } },
+      ]);
+      expect(events).toHaveLength(1);
+
+      subscription.close();
+      await boundary.close();
+    },
+  );
+
+  it('关闭边界时退订并结束所有订阅连接', { timeout: 30_000 }, async () => {
+    const runtimeDir = makeTempDir();
+    const recording = createRecordingSecurity(runtimeDir);
+    const synthetic = createSyntheticEventSource();
+    const boundary = await startBoundary(runtimeDir, recording.port, synthetic.source);
+    const descriptor = await readRuntimeDescriptor(runtimeDir);
+    const endpoint = { pipeName: descriptor.pipeName, token: descriptor.token };
+
+    const first = collectEvents(createIpcClient(endpoint), {});
+    const second = collectEvents(createIpcClient(endpoint), {});
+    await expect(first.subscription.ready).resolves.toMatchObject({ ok: true });
+    await expect(second.subscription.ready).resolves.toMatchObject({ ok: true });
+    expect(synthetic.listenerCount()).toBe(2);
+
+    synthetic.emit({ seq: 1, topic: 'run.progress', data: { phase: 'start' } });
+    await expect(first.waitForEvents(1)).resolves.toEqual([
+      { seq: 1, topic: 'run.progress', data: { phase: 'start' } },
+    ]);
+    await expect(second.waitForEvents(1)).resolves.toEqual([
+      { seq: 1, topic: 'run.progress', data: { phase: 'start' } },
+    ]);
+
+    await boundary.close();
+
+    expect(synthetic.listenerCount()).toBe(0);
+    expect(synthetic.unsubscribeCount()).toBe(2);
+    await first.subscription.closed;
+    await second.subscription.closed;
+
+    synthetic.emit({ seq: 2, topic: 'run.progress', data: { phase: 'end' } });
+    await delay(50);
+    expect(first.events).toHaveLength(1);
+    expect(second.events).toHaveLength(1);
   });
 });

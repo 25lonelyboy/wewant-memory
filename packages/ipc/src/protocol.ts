@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { problemDetailsSchema } from '@wewant-memory/shared';
+import { coreEventEnvelopeSchema, problemDetailsSchema } from '@wewant-memory/shared';
+
+export const CORE_IPC_EVENTS_SUBSCRIBE_METHOD = 'events.subscribe' as const;
 
 export const ipcRequestFrameSchema = z
   .object({
@@ -33,3 +35,24 @@ export const ipcResponseSchema = z.discriminatedUnion('ok', [
   ipcErrorResponseSchema,
 ]);
 export type IpcResponse = z.infer<typeof ipcResponseSchema>;
+
+export const ipcEventSubscribeParamsSchema = z
+  .object({
+    topics: z.array(z.string().min(1)).min(1).optional(),
+  })
+  .strict();
+export type IpcEventSubscribeParams = z.infer<typeof ipcEventSubscribeParamsSchema>;
+
+export const ipcEventSubscribeResultSchema = z
+  .object({
+    subscribed: z.literal(true),
+  })
+  .strict();
+export type IpcEventSubscribeResult = z.infer<typeof ipcEventSubscribeResultSchema>;
+
+export const ipcEventFrameSchema = coreEventEnvelopeSchema
+  .extend({
+    type: z.literal('event'),
+  })
+  .strict();
+export type IpcEventFrame = z.infer<typeof ipcEventFrameSchema>;
