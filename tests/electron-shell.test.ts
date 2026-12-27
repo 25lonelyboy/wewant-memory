@@ -62,6 +62,22 @@ function readBridgeStatus(window: Page): Promise<unknown> {
   });
 }
 
+function invokeBridge(window: Page, operation: unknown, params: unknown): Promise<unknown> {
+  return window.evaluate(
+    async (payload) => {
+      const bridge = (
+        globalThis as unknown as {
+          wewantMemory?: {
+            invoke?: (operation: unknown, params: unknown) => Promise<unknown>;
+          };
+        }
+      ).wewantMemory;
+      return bridge?.invoke?.(payload.operation, payload.params);
+    },
+    { operation, params },
+  );
+}
+
 interface BridgeCoreStatus {
   state: string;
   pid?: number;
@@ -187,8 +203,25 @@ describe('Electron 壳（真实应用 + Playwright seam）', () => {
         module: 'undefined',
         buffer: 'undefined',
         electron: 'undefined',
-        bridgeKeys: ['getCoreStatus'],
+        bridgeKeys: ['getCoreStatus', 'invoke', 'onEvent'],
       });
+
+      const eventSubscription = await window.evaluate(() => {
+        const bridge = (
+          globalThis as unknown as {
+            wewantMemory?: {
+              onEvent?: (listener: (event: unknown) => void) => unknown;
+            };
+          }
+        ).wewantMemory;
+        const unsubscribe = bridge?.onEvent?.(() => undefined);
+        const kind = typeof unsubscribe;
+        if (typeof unsubscribe === 'function') {
+          (unsubscribe as () => void)();
+        }
+        return kind;
+      });
+      expect(eventSubscription).toBe('function');
 
       const nodeImportBlocked = await window.evaluate(async () => {
         try {
@@ -199,6 +232,38 @@ describe('Electron 壳（真实应用 + Playwright seam）', () => {
         }
       });
       expect(nodeImportBlocked).toBe(true);
+
+      const pingOutcome = await invokeBridge(window, 'ping', {});
+      expect(pingOutcome).toEqual({
+        ok: true,
+        result: {
+          pid: descriptor.pid,
+          protocolVersion: descriptor.protocolVersion,
+          appVersion: APP_VERSION,
+          schemaVersion: '001_initial',
+          operations: ['ping'],
+        },
+      });
+
+      const rejectedOutcome = await invokeBridge(window, 'projects.list', {});
+      expect(rejectedOutcome).toMatchObject({
+        ok: false,
+        error: {
+          status: 403,
+          code: 'app.operation_not_allowed',
+          context: { operation: 'projects.list' },
+        },
+      });
+
+      const unknownOutcome = await invokeBridge(window, 'not.a.real.operation', {});
+      expect(unknownOutcome).toMatchObject({
+        ok: false,
+        error: {
+          status: 403,
+          code: 'app.operation_not_allowed',
+          context: { operation: 'not.a.real.operation' },
+        },
+      });
     },
   );
 
