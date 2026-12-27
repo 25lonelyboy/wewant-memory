@@ -21,6 +21,7 @@ import {
   createOperationRegistration,
   ipcResponseSchema,
   startIpcServer,
+  type BoundarySecurityPort,
   type IpcOperationContext,
   type IpcServer,
 } from '../src/index';
@@ -71,6 +72,11 @@ const largeOperation = defineCoreOperation({
 
 const TOKEN = 'install-token';
 
+const noopSecurity: BoundarySecurityPort = {
+  restrictFileToCurrentUser: () => Promise.resolve(),
+  restrictNamedPipeToCurrentUser: () => Promise.resolve(),
+};
+
 function echoRegistration() {
   return createOperationRegistration(echoOperation, (params) => ({
     ok: true,
@@ -79,11 +85,12 @@ function echoRegistration() {
 }
 
 async function startServer(
-  options: Omit<Parameters<typeof startIpcServer>[0], 'pipeName'>,
+  options: Omit<Parameters<typeof startIpcServer>[0], 'pipeName' | 'security'>,
 ): Promise<IpcServer> {
   const server = await startIpcServer({
     pipeName: uniquePipeName('server'),
     ...options,
+    security: noopSecurity,
   });
   startedServers.push(server);
   return server;
