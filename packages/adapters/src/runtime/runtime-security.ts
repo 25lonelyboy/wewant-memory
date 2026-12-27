@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
-import type { RuntimeSecurityPort } from '@wewant-memory/core';
+import type { BoundarySecurityPort } from '@wewant-memory/ipc';
 
 function runExecutable(executable: string, args: readonly string[]): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -137,7 +137,7 @@ async function restrictToCurrentUser(objectPath: string): Promise<void> {
   }
 }
 
-export function createRuntimeSecurity(): RuntimeSecurityPort {
+export function createRuntimeSecurity(): BoundarySecurityPort {
   if (process.platform !== 'win32') {
     throw new Error(`Runtime security is only implemented on Windows (${process.platform})`);
   }

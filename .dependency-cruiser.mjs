@@ -82,14 +82,14 @@ export default {
     {
       name: 'adapters-internal-direction',
       severity: 'error',
-      comment: 'adapters 只能依赖 core 与 shared。',
+      comment: 'adapters 只能依赖 core、shared 与 ipc。',
       from: { path: packagePath('adapters') },
       to: { path: internalPackagePattern(['app', 'mcp', 'agent-pack']) },
     },
     {
       name: 'app-internal-direction',
       severity: 'error',
-      comment: 'app 只能依赖 core、adapters 与 shared。',
+      comment: 'app 只能依赖 core、adapters、shared 与 ipc。',
       from: { path: packagePath('app') },
       to: { path: internalPackagePattern(['mcp', 'agent-pack']) },
     },
@@ -103,7 +103,7 @@ export default {
     {
       name: 'mcp-internal-direction',
       severity: 'error',
-      comment: 'mcp 只能依赖 shared 与 IPC 客户端契约，不得依赖 core 或实现层。',
+      comment: 'mcp 只能依赖 shared 与 ipc，不得依赖 core 或实现层。',
       from: { path: packagePath('mcp') },
       to: { path: internalPackagePattern(['core', 'adapters', 'app', 'agent-pack']) },
     },

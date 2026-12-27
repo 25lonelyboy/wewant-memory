@@ -12,10 +12,16 @@ import {
   type ModelPort,
 } from '@wewant-memory/core';
 import {
-  CORE_PROTOCOL_VERSION,
+  createIpcClient,
+  resolveRuntimeDir,
+  startIpcBoundary,
+  type IpcBoundary,
+} from '@wewant-memory/ipc';
+import {
   createProblemDetails,
   mainToCoreProcessMessageSchema,
-  resolveRuntimeDir,
+  pingOperation,
+  type CorePingResult,
   type CoreProcessToMainMessage,
 } from '@wewant-memory/shared';
 import { createLogger } from '@wewant-memory/shared/logging';
@@ -56,7 +62,22 @@ function unconfiguredEmbedding(): EmbeddingPort {
   };
 }
 
-async function start(): Promise<CoreRuntime> {
+interface CoreHost {
+  readonly runtime: CoreRuntime;
+  readonly boundary: IpcBoundary;
+  readonly status: CorePingResult;
+}
+
+async function readReadyStatus(boundary: IpcBoundary): Promise<CorePingResult> {
+  const client = createIpcClient({ pipeName: boundary.pipeName, token: boundary.token });
+  const outcome = await client.invoke(pingOperation, {});
+  if (!outcome.ok) {
+    throw new Error(outcome.error.detail ?? outcome.error.title);
+  }
+  return outcome.result;
+}
+
+async function startHost(): Promise<CoreHost> {
   const runtimeDir = resolveRuntimeDir(process.env);
   const storage = createSqliteStorage({ dataDir: runtimeDir, clock: systemClock });
   const runtime = await startCore({
@@ -65,26 +86,46 @@ async function start(): Promise<CoreRuntime> {
     git: createGitCliAdapter(),
     model: unconfiguredModel(),
     embedding: unconfiguredEmbedding(),
-    runtimeDir,
-    runtimeSecurity: createRuntimeSecurity(),
     logger: createCoreLogger(),
   });
-  const schemaVersion = await storage.getSchemaVersion();
-  post({
-    type: 'ready',
-    status: {
-      pid: process.pid,
-      protocolVersion: CORE_PROTOCOL_VERSION,
-      schemaVersion,
-    },
-  });
-  return runtime;
+  let boundary: IpcBoundary | null = null;
+  try {
+    boundary = await startIpcBoundary({
+      runtimeDir,
+      security: createRuntimeSecurity(),
+      operations: runtime.operations,
+      eventSource: runtime.events,
+    });
+    return { runtime, boundary, status: await readReadyStatus(boundary) };
+  } catch (error) {
+    if (boundary !== null) {
+      try {
+        await boundary.close();
+      } catch {
+        // 保留启动失败作为主错误
+      }
+    }
+    try {
+      await runtime.stop();
+    } catch {
+      // 保留启动失败作为主错误
+    }
+    throw error;
+  }
+}
+
+async function stopHost(host: CoreHost): Promise<void> {
+  try {
+    await host.boundary.close();
+  } finally {
+    await host.runtime.stop();
+  }
 }
 
 async function main(): Promise<void> {
-  let runtime: CoreRuntime;
+  let host: CoreHost;
   try {
-    runtime = await start();
+    host = await startHost();
   } catch (error) {
     post({
       type: 'failed',
@@ -99,12 +140,13 @@ async function main(): Promise<void> {
     return;
   }
 
+  post({ type: 'ready', status: host.status });
+
   parentPort.on('message', (event) => {
     if (!mainToCoreProcessMessageSchema.safeParse(event.data).success) {
       return;
     }
-    runtime
-      .stop()
+    stopHost(host)
       .then(() => {
         post({ type: 'stopped' });
         process.exit(0);

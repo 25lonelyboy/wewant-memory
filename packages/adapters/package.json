@@ -5,6 +5,7 @@
   "type": "module",
   "dependencies": {
     "@wewant-memory/core": "workspace:*",
+    "@wewant-memory/ipc": "workspace:*",
     "@wewant-memory/shared": "workspace:*",
     "better-sqlite3": "^13.2.0",
     "koffi": "^3.5.0",

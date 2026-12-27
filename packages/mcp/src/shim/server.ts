@@ -1,12 +1,13 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { createIpcClient, discoverRuntimeDescriptor } from '@wewant-memory/ipc';
 import {
   APP_VERSION,
+  pingOperation,
   serializeProblemDetails,
-  type CoreIpcOutcome,
-  type CoreIpcPingResult,
+  type CoreOperationOutcome,
+  type CorePingResult,
   type ProblemDetails,
 } from '@wewant-memory/shared';
-import { pingRunningCore } from './core-discovery';
 
 export const PING_TOOL_NAME = 'ping';
 
@@ -22,13 +23,31 @@ function errorToolResult(problem: ProblemDetails) {
   };
 }
 
-function pingToolResult(outcome: CoreIpcOutcome<CoreIpcPingResult>) {
+function pingToolResult(outcome: CoreOperationOutcome<CorePingResult>) {
   if (!outcome.ok) {
     return errorToolResult(outcome.error);
   }
   return {
     content: [{ type: 'text' as const, text: JSON.stringify(outcome.result) }],
   };
+}
+
+async function pingRunningCore(
+  options: ShimServerOptions,
+): Promise<CoreOperationOutcome<CorePingResult>> {
+  const discovered = await discoverRuntimeDescriptor(options.runtimeDir);
+  if (!discovered.ok) {
+    return discovered;
+  }
+  const client = createIpcClient({
+    pipeName: discovered.result.pipeName,
+    token: discovered.result.token,
+  });
+  return client.invoke(
+    pingOperation,
+    {},
+    options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs },
+  );
 }
 
 export function createShimServer(options: ShimServerOptions): McpServer {
@@ -39,13 +58,7 @@ export function createShimServer(options: ShimServerOptions): McpServer {
       title: 'Ping core',
       description: 'Check connectivity to the running wewant-memory core and return its status.',
     },
-    async () =>
-      pingToolResult(
-        await pingRunningCore({
-          runtimeDir: options.runtimeDir,
-          ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
-        }),
-      ),
+    async () => pingToolResult(await pingRunningCore(options)),
   );
   return server;
 }

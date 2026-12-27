@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -18,6 +26,7 @@ import {
   createIpcClient,
   createOperationRegistration,
   createPipeName,
+  discoverRuntimeDescriptor,
   ensureInstallToken,
   readRuntimeDescriptor,
   removeRuntimeDescriptor,
@@ -290,6 +299,65 @@ describe('ipc runtime 描述读写与原子替换', () => {
     await removeRuntimeDescriptor(runtimeDir, { pid: 1, token: 'team-token' });
 
     expect(readFileSync(descriptorPath(runtimeDir), 'utf8')).toBe('{broken');
+  });
+});
+
+describe('ipc 运行时描述发现', () => {
+  const descriptor: RuntimeDescriptor = {
+    pipeName: '\\\\.\\pipe\\wewant-memory-discovery',
+    pid: 4321,
+    token: 'install-token',
+    protocolVersion: CORE_PROTOCOL_VERSION,
+  };
+
+  it('读取合法 runtime 描述并返回端点信息', async () => {
+    const runtimeDir = makeTempDir();
+    writeFileSync(descriptorPath(runtimeDir), JSON.stringify(descriptor), 'utf8');
+
+    await expect(discoverRuntimeDescriptor(runtimeDir)).resolves.toEqual({
+      ok: true,
+      result: descriptor,
+    });
+  });
+
+  it('描述缺失时返回 core.not_running 与 runtime_descriptor_missing', async () => {
+    const runtimeDir = makeTempDir();
+
+    expectProblemOutcome(await discoverRuntimeDescriptor(runtimeDir), {
+      status: 503,
+      code: IPC_ERROR_CODES.coreNotRunning,
+      context: { reason: 'runtime_descriptor_missing' },
+    });
+  });
+
+  it('描述不可读时返回 core.not_running 与 runtime_descriptor_unreadable', async () => {
+    const runtimeDir = makeTempDir();
+    mkdirSync(descriptorPath(runtimeDir));
+
+    const outcome = await discoverRuntimeDescriptor(runtimeDir);
+
+    expectProblemOutcome(outcome, {
+      status: 503,
+      code: IPC_ERROR_CODES.coreNotRunning,
+      context: { reason: 'runtime_descriptor_unreadable' },
+    });
+    if (!outcome.ok) {
+      expect(typeof outcome.error.context['errorCode']).toBe('string');
+    }
+  });
+
+  it.each([
+    ['非 JSON', '{not-json'],
+    ['不符合描述 schema', '{"pipeName":""}'],
+  ])('描述为%s时返回 ipc.invalid_response 与 runtime_descriptor_invalid', async (_label, raw) => {
+    const runtimeDir = makeTempDir();
+    writeFileSync(descriptorPath(runtimeDir), raw, 'utf8');
+
+    expectProblemOutcome(await discoverRuntimeDescriptor(runtimeDir), {
+      status: 502,
+      code: IPC_ERROR_CODES.invalidResponse,
+      context: { reason: 'runtime_descriptor_invalid' },
+    });
   });
 });
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { resolveRuntimeDir } from './runtime-dir';
+import { resolveRuntimeDir } from '@wewant-memory/ipc';
 import { createShimServer } from './server';
 
 async function main(): Promise<void> {

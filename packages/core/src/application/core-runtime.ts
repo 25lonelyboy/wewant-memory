@@ -1,4 +1,3 @@
-import { CORE_PROTOCOL_VERSION } from '@wewant-memory/shared';
 import { createLogger } from '@wewant-memory/shared/logging';
 import type {
   ClockPort,
@@ -6,16 +5,10 @@ import type {
   GitPort,
   MigrationResult,
   ModelPort,
-  RuntimeSecurityPort,
   StoragePort,
 } from '../ports';
-import { startCoreIpcServer } from './core-ipc-server';
-import {
-  createPipeName,
-  ensureInstallToken,
-  removeRuntimeDescriptor,
-  writeRuntimeDescriptor,
-} from './core-runtime-files';
+import { createCoreEventHub, type CoreEventHub } from './core-event-hub';
+import { createCoreOperationTable, type CoreOperationTable } from './core-operations';
 import { SettingsService } from './settings-service';
 import { WriteQueue } from './write-queue';
 
@@ -37,8 +30,6 @@ export interface CorePorts {
 export type CoreRuntimePorts = Omit<CorePorts, 'storage'>;
 
 export interface CoreRuntimeOptions extends CorePorts {
-  runtimeDir: string;
-  runtimeSecurity: RuntimeSecurityPort;
   logger?: CoreLogger;
 }
 
@@ -46,53 +37,9 @@ export interface CoreRuntime {
   readonly state: CoreState;
   readonly ports: CoreRuntimePorts;
   readonly settings: SettingsService;
+  readonly events: CoreEventHub;
+  readonly operations: CoreOperationTable;
   stop(): Promise<void>;
-}
-
-interface RuntimeBoundary {
-  close(): Promise<void>;
-}
-
-async function startRuntimeBoundary(
-  runtimeDir: string,
-  schemaVersion: string,
-  security: RuntimeSecurityPort,
-): Promise<RuntimeBoundary> {
-  const token = await ensureInstallToken(runtimeDir, security);
-  const pipeName = createPipeName();
-  const ipcServer = await startCoreIpcServer({
-    pipeName,
-    token,
-    protocolVersion: CORE_PROTOCOL_VERSION,
-    pid: process.pid,
-    schemaVersion,
-    security,
-  });
-  try {
-    await writeRuntimeDescriptor(
-      runtimeDir,
-      {
-        pipeName,
-        pid: process.pid,
-        token,
-        protocolVersion: CORE_PROTOCOL_VERSION,
-      },
-      security,
-    );
-  } catch (error) {
-    await ipcServer.close();
-    throw error;
-  }
-  const expected = { pid: process.pid, token };
-  return {
-    async close() {
-      try {
-        await ipcServer.close();
-      } finally {
-        await removeRuntimeDescriptor(runtimeDir, expected);
-      }
-    },
-  };
 }
 
 async function failStart(error: unknown, storage: StoragePort, logger: CoreLogger): Promise<never> {
@@ -107,7 +54,7 @@ async function failStart(error: unknown, storage: StoragePort, logger: CoreLogge
 }
 
 export async function startCore(options: CoreRuntimeOptions): Promise<CoreRuntime> {
-  const { storage, clock, git, model, embedding, runtimeDir, runtimeSecurity } = options;
+  const { storage, clock, git, model, embedding } = options;
   const logger = options.logger ?? createLogger();
   logger.info({ event: 'core.starting' }, 'starting core');
 
@@ -129,16 +76,11 @@ export async function startCore(options: CoreRuntimeOptions): Promise<CoreRuntim
     'storage migrated',
   );
 
-  let boundary: RuntimeBoundary;
-  try {
-    boundary = await startRuntimeBoundary(runtimeDir, schemaVersion, runtimeSecurity);
-  } catch (error) {
-    return failStart(error, storage, logger);
-  }
-
   const writeQueue = new WriteQueue();
   const settings = new SettingsService({ storage, clock, writeQueue });
   const ports: CoreRuntimePorts = { clock, git, model, embedding };
+  const events = createCoreEventHub();
+  const operations = createCoreOperationTable({ pid: process.pid, schemaVersion });
 
   let state: CoreState = 'ready';
   let stopPromise: Promise<void> | null = null;
@@ -150,10 +92,11 @@ export async function startCore(options: CoreRuntimeOptions): Promise<CoreRuntim
     },
     ports,
     settings,
+    events,
+    operations,
     stop() {
       stopPromise ??= (async () => {
         logger.info({ event: 'core.stopping' }, 'stopping core');
-        await boundary.close();
         await writeQueue.drain();
         await storage.close();
         state = 'stopped';

@@ -10,7 +10,8 @@ import {
   Tray,
   type MenuItemConstructorOptions,
 } from 'electron';
-import { APP_IPC_CHANNELS, coreStatusSchema, resolveRuntimeDir } from '@wewant-memory/shared';
+import { APP_IPC_CHANNELS, coreStatusSchema } from '@wewant-memory/shared';
+import { resolveRuntimeDir } from '@wewant-memory/ipc';
 import { startCoreProcess, type CoreProcessHost } from './core-process-host';
 
 const mainDir = fileURLToPath(new URL('.', import.meta.url));
