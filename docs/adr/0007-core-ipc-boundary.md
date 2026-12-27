@@ -1,6 +1,6 @@
 # Core 本地 IPC 边界与协议
 
-- 状态：accepted
+- 状态：accepted（协议版本提升规则与传输实现归属由 [ADR-0008](./0008-core-operation-contract-and-transport.md) 取代）
 - 日期：2026-12-16
 
 **上下文**：[ADR-0006](./0006-process-and-mcp.md) 决定 core 持有本地 IPC 服务，宿主 shim 经运行时描述与命名管道调用 core。需要冻结运行时文件、令牌、握手与权限边界，供 Electron 壳、shim 与测试共用。
