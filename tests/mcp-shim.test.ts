@@ -1,25 +1,16 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { startCore, type CoreLogger, type CoreRuntime } from '@wewant-memory/core';
-import { CORE_PROTOCOL_VERSION, newUuidV7 } from '@wewant-memory/shared';
-import {
-  createGitCliAdapter,
-  createRuntimeSecurity,
-  createSqliteStorage,
-} from '@wewant-memory/adapters';
-import {
-  createFakeEmbedding,
-  createFakeModel,
-  createManualClock,
-  createTempDir,
-} from './support/fixtures';
+import { createPipeName } from '@wewant-memory/ipc';
+import { APP_VERSION, CORE_PROTOCOL_VERSION } from '@wewant-memory/shared';
+import { startCoreHost, type CoreHost } from './support/core-host';
 import { startFakeCoreIpcServer, type FakeCoreIpcServer } from './support/fake-core-ipc';
+import { createTempDir } from './support/fixtures';
 import { parseToolText, readProblem } from './support/mcp-result';
 import { descriptorPath, readDescriptor, writeDescriptor } from './support/runtime';
 import { startShimClient, type ShimClient, type ShimEntry } from './support/shim-client';
 
 const tempDirs: string[] = [];
-const startedRuntimes: CoreRuntime[] = [];
+const startedHosts: CoreHost[] = [];
 const shimClients: ShimClient[] = [];
 const fakeServers: FakeCoreIpcServer[] = [];
 
@@ -29,31 +20,10 @@ function makeTempDir(): string {
   return dir;
 }
 
-function createSilentLogger(): CoreLogger {
-  return {
-    info: () => undefined,
-    error: () => undefined,
-  };
-}
-
-function createCoreOptions(dataDir: string) {
-  const clock = createManualClock('2026-12-16T08:00:00.000Z');
-  return {
-    storage: createSqliteStorage({ dataDir, clock }),
-    clock,
-    git: createGitCliAdapter(),
-    model: createFakeModel(),
-    embedding: createFakeEmbedding(),
-    runtimeDir: dataDir,
-    runtimeSecurity: createRuntimeSecurity(),
-    logger: createSilentLogger(),
-  };
-}
-
-async function startRuntime(dataDir: string): Promise<CoreRuntime> {
-  const runtime = await startCore(createCoreOptions(dataDir));
-  startedRuntimes.push(runtime);
-  return runtime;
+async function startHost(dataDir: string): Promise<CoreHost> {
+  const host = await startCoreHost({ runtimeDir: dataDir });
+  startedHosts.push(host);
+  return host;
 }
 
 async function startShim(dataDir: string, entry: ShimEntry = 'source'): Promise<ShimClient> {
@@ -77,13 +47,11 @@ afterEach(async () => {
       // 测试失败后的兜底清理
     }
   }
-  for (const runtime of startedRuntimes.splice(0)) {
-    if (runtime.state !== 'stopped') {
-      try {
-        await runtime.stop();
-      } catch {
-        // 测试失败后的兜底清理
-      }
+  for (const host of startedHosts.splice(0)) {
+    try {
+      await host.stop();
+    } catch {
+      // 测试失败后的兜底清理
     }
   }
   for (const dir of tempDirs.splice(0)) {
@@ -97,7 +65,7 @@ describe('MCP shim（真实 stdio MCP 客户端 seam）', () => {
     { timeout: 30_000 },
     async () => {
       const dataDir = makeTempDir();
-      const runtime = await startRuntime(dataDir);
+      const host = await startHost(dataDir);
       const descriptor = readDescriptor(dataDir);
       const shim = await startShim(dataDir);
 
@@ -109,16 +77,18 @@ describe('MCP shim（真实 stdio MCP 客户端 seam）', () => {
       expect(parseToolText(result)).toEqual({
         pid: process.pid,
         protocolVersion: descriptor.protocolVersion,
+        appVersion: APP_VERSION,
         schemaVersion: '001_initial',
+        operations: ['ping'],
       });
 
-      await runtime.stop();
+      await host.stop();
     },
   );
 
   it('构建产物入口 dist/shim/main.mjs 经真实 MCP 客户端可 ping', { timeout: 30_000 }, async () => {
     const dataDir = makeTempDir();
-    const runtime = await startRuntime(dataDir);
+    const host = await startHost(dataDir);
     const descriptor = readDescriptor(dataDir);
     const shim = await startShim(dataDir, 'dist');
 
@@ -130,10 +100,12 @@ describe('MCP shim（真实 stdio MCP 客户端 seam）', () => {
     expect(parseToolText(result)).toEqual({
       pid: process.pid,
       protocolVersion: descriptor.protocolVersion,
+      appVersion: APP_VERSION,
       schemaVersion: '001_initial',
+      operations: ['ping'],
     });
 
-    await runtime.stop();
+    await host.stop();
   });
 
   it(
@@ -165,7 +137,7 @@ describe('MCP shim（真实 stdio MCP 客户端 seam）', () => {
     async () => {
       const dataDir = makeTempDir();
       writeDescriptor(dataDir, {
-        pipeName: `\\\\.\\pipe\\wewant-memory-missing-${newUuidV7()}`,
+        pipeName: createPipeName(),
         pid: 999_999,
         token: 'unused-install-token',
         protocolVersion: CORE_PROTOCOL_VERSION,
@@ -224,7 +196,7 @@ describe('MCP shim（真实 stdio MCP 客户端 seam）', () => {
 
   it('错误令牌返回带 ProblemDetails 的 MCP 错误', { timeout: 30_000 }, async () => {
     const dataDir = makeTempDir();
-    const runtime = await startRuntime(dataDir);
+    const host = await startHost(dataDir);
     const descriptor = readDescriptor(dataDir);
     writeDescriptor(dataDir, { ...descriptor, token: 'wrong-install-token' });
     const shim = await startShim(dataDir);
@@ -238,12 +210,12 @@ describe('MCP shim（真实 stdio MCP 客户端 seam）', () => {
       code: 'ipc.token_invalid',
     });
     expect(problem.title.length).toBeGreaterThan(0);
-    await runtime.stop();
+    await host.stop();
   });
 
   it('协议版本不匹配时透传 core 的 ProblemDetails 作为 MCP 错误', { timeout: 30_000 }, async () => {
     const dataDir = makeTempDir();
-    const pipeName = `\\\\.\\pipe\\wewant-memory-fake-core-${newUuidV7()}`;
+    const pipeName = createPipeName();
     const token = 'install-token';
     const fakeCore = await startFakeCoreIpcServer({
       pipeName,
@@ -274,7 +246,7 @@ describe('MCP shim（真实 stdio MCP 客户端 seam）', () => {
 
   it('core 重启后同一 shim 读取新 runtime 描述并恢复连接', { timeout: 30_000 }, async () => {
     const dataDir = makeTempDir();
-    const first = await startRuntime(dataDir);
+    const first = await startHost(dataDir);
     const firstDescriptor = readDescriptor(dataDir);
     const shim = await startShim(dataDir);
 
@@ -283,7 +255,7 @@ describe('MCP shim（真实 stdio MCP 客户端 seam）', () => {
     expect(parseToolText(before)).toMatchObject({ schemaVersion: '001_initial' });
 
     await first.stop();
-    const second = await startRuntime(dataDir);
+    const second = await startHost(dataDir);
     const secondDescriptor = readDescriptor(dataDir);
     expect(secondDescriptor.pipeName).not.toBe(firstDescriptor.pipeName);
 
@@ -292,7 +264,9 @@ describe('MCP shim（真实 stdio MCP 客户端 seam）', () => {
     expect(parseToolText(after)).toEqual({
       pid: process.pid,
       protocolVersion: secondDescriptor.protocolVersion,
+      appVersion: APP_VERSION,
       schemaVersion: '001_initial',
+      operations: ['ping'],
     });
     await second.stop();
   });

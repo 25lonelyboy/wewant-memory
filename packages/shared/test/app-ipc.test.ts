@@ -6,32 +6,39 @@ import {
 } from '../src/app-ipc';
 
 describe('coreStatusSchema', () => {
-  it('accepts a ready core status', () => {
+  it('accepts a ready core status carrying ping result fields', () => {
     expect(
       coreStatusSchema.parse({
         state: 'ready',
         pid: 1234,
         protocolVersion: '1',
+        appVersion: '0.0.0',
         schemaVersion: '001_initial',
+        operations: ['ping'],
       }),
     ).toEqual({
       state: 'ready',
       pid: 1234,
       protocolVersion: '1',
+      appVersion: '0.0.0',
       schemaVersion: '001_initial',
+      operations: ['ping'],
     });
   });
 
-  it('rejects a ready status with unexpected fields', () => {
-    expect(
-      coreStatusSchema.safeParse({
-        state: 'ready',
-        pid: 1234,
-        protocolVersion: '1',
-        schemaVersion: '001_initial',
-        extra: true,
-      }).success,
-    ).toBe(false);
+  it('rejects a ready status with unexpected or missing fields', () => {
+    const ready = {
+      state: 'ready',
+      pid: 1234,
+      protocolVersion: '1',
+      appVersion: '0.0.0',
+      schemaVersion: '001_initial',
+      operations: ['ping'],
+    };
+    const withoutOperations: Record<string, unknown> = { ...ready };
+    delete withoutOperations['operations'];
+    expect(coreStatusSchema.safeParse({ ...ready, extra: true }).success).toBe(false);
+    expect(coreStatusSchema.safeParse(withoutOperations).success).toBe(false);
   });
 
   it('requires a ProblemDetails payload for failed status', () => {
@@ -54,7 +61,13 @@ describe('core process messages', () => {
     expect(
       coreProcessToMainMessageSchema.parse({
         type: 'ready',
-        status: { pid: 42, protocolVersion: '1', schemaVersion: '001_initial' },
+        status: {
+          pid: 42,
+          protocolVersion: '1',
+          appVersion: '0.0.0',
+          schemaVersion: '001_initial',
+          operations: ['ping'],
+        },
       }),
     ).toMatchObject({ type: 'ready' });
     expect(coreProcessToMainMessageSchema.safeParse({ type: 'ready', pid: 42 }).success).toBe(

@@ -10,3 +10,4 @@ export * from './boundary/runtime-descriptor';
 export * from './boundary/runtime-files';
 export * from './boundary/pipe-name';
 export * from './boundary/startup';
+export * from './boundary/discovery';

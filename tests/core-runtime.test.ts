@@ -2,11 +2,8 @@ import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startCore, type CoreLogger, type StoragePort } from '@wewant-memory/core';
-import {
-  createGitCliAdapter,
-  createRuntimeSecurity,
-  createSqliteStorage,
-} from '@wewant-memory/adapters';
+import { APP_VERSION, CORE_PROTOCOL_VERSION } from '@wewant-memory/shared';
+import { createGitCliAdapter, createSqliteStorage } from '@wewant-memory/adapters';
 import {
   createFakeEmbedding,
   createFakeModel,
@@ -63,13 +60,13 @@ describe('core 独立运行时（进程内 seam）', () => {
       git,
       model,
       embedding,
-      runtimeDir: dataDir,
-      runtimeSecurity: createRuntimeSecurity(),
       logger: capture.logger,
     });
 
     expect(first.state).toBe('ready');
     expect(first.ports).toEqual({ clock, git, model, embedding });
+    expect(existsSync(join(dataDir, 'runtime.json'))).toBe(false);
+    expect(existsSync(join(dataDir, 'install-token'))).toBe(false);
 
     const saved = await first.settings.set('theme', 'dark');
     expect(saved).toEqual({
@@ -107,8 +104,6 @@ describe('core 独立运行时（进程内 seam）', () => {
       git,
       model,
       embedding,
-      runtimeDir: dataDir,
-      runtimeSecurity: createRuntimeSecurity(),
       logger: capture.logger,
     });
     expect(second.state).toBe('ready');
@@ -130,8 +125,6 @@ describe('core 独立运行时（进程内 seam）', () => {
       git: createGitCliAdapter(),
       model: createFakeModel(),
       embedding: createFakeEmbedding(),
-      runtimeDir: dataDir,
-      runtimeSecurity: createRuntimeSecurity(),
       logger: createCaptureLogger().logger,
     });
 
@@ -144,6 +137,70 @@ describe('core 独立运行时（进程内 seam）', () => {
       new Map(keys.map((key) => [key, `value-${key}`])),
     );
     expect(stored.every((record) => record.updatedAt === '2026-12-16T08:00:00.000Z')).toBe(true);
+    await runtime.stop();
+  });
+
+  it('返回进程内事件 hub（单调 seq）与类型化操作表，ping 返回版本与已登记操作清单', async () => {
+    const dataDir = makeTempDir();
+    const clock = createManualClock('2026-12-16T08:00:00.000Z');
+    const runtime = await startCore({
+      storage: createSqliteStorage({ dataDir, clock }),
+      clock,
+      git: createGitCliAdapter(),
+      model: createFakeModel(),
+      embedding: createFakeEmbedding(),
+      logger: createCaptureLogger().logger,
+    });
+
+    expect(runtime.operations.map((entry) => entry.operation.name)).toEqual(['ping']);
+    const pingEntry = runtime.operations[0];
+    if (pingEntry === undefined) {
+      throw new Error('expected ping operation registration');
+    }
+    await expect(
+      Promise.resolve(pingEntry.handler({}, { requestId: 'req-ping-1', method: 'ping' })),
+    ).resolves.toEqual({
+      ok: true,
+      result: {
+        pid: process.pid,
+        protocolVersion: CORE_PROTOCOL_VERSION,
+        appVersion: APP_VERSION,
+        schemaVersion: '001_initial',
+        operations: ['ping'],
+      },
+    });
+
+    const received: unknown[] = [];
+    const unsubscribe = runtime.events.subscribe((event) => {
+      received.push(event);
+    });
+    const first = runtime.events.publish({
+      topic: 'run.progress',
+      projectId: 'project-1',
+      data: { phase: 'generate' },
+    });
+    const second = runtime.events.publish({
+      topic: 'project.updated',
+      runId: 'run-1',
+      data: { changed: true },
+    });
+    unsubscribe();
+    runtime.events.publish({ topic: 'ignored.after_unsubscribe', data: null });
+
+    expect(first).toEqual({
+      seq: 1,
+      topic: 'run.progress',
+      projectId: 'project-1',
+      data: { phase: 'generate' },
+    });
+    expect(second).toEqual({
+      seq: 2,
+      topic: 'project.updated',
+      runId: 'run-1',
+      data: { changed: true },
+    });
+    expect(received).toEqual([first, second]);
+
     await runtime.stop();
   });
 
@@ -171,8 +228,6 @@ describe('core 独立运行时（进程内 seam）', () => {
         git: createGitCliAdapter(),
         model: createFakeModel(),
         embedding: createFakeEmbedding(),
-        runtimeDir: makeTempDir(),
-        runtimeSecurity: createRuntimeSecurity(),
         logger: capture.logger,
       }),
     ).rejects.toThrow('disk full');

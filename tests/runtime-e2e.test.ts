@@ -1,6 +1,7 @@
 import { existsSync, rmSync } from 'node:fs';
 import type { ElectronApplication } from 'playwright';
 import { afterEach, describe, expect, it } from 'vitest';
+import { APP_VERSION } from '@wewant-memory/shared';
 import { launchElectronApp } from './support/electron';
 import { createTempDir } from './support/fixtures';
 import { parseToolText, readProblem } from './support/mcp-result';
@@ -80,7 +81,9 @@ describe('运行时端到端（真实 Electron 应用 × 真实 MCP shim × 真�
       expect(runningResult).toEqual({
         pid: descriptor.pid,
         protocolVersion: descriptor.protocolVersion,
+        appVersion: APP_VERSION,
         schemaVersion: '001_initial',
+        operations: ['ping'],
       });
 
       await app.evaluate(({ BrowserWindow }) => {

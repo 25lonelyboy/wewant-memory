@@ -5,7 +5,7 @@ import {
   RUNTIME_DESCRIPTOR_FILE_NAME,
   runtimeDescriptorSchema,
   type RuntimeDescriptor,
-} from '@wewant-memory/shared';
+} from '@wewant-memory/ipc';
 
 export function inheritedEnv(overrides: Record<string, string>): Record<string, string> {
   const env: Record<string, string> = {};

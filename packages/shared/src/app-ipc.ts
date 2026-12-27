@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { coreIpcPingResultSchema } from './core-ipc';
+import { corePingResultSchema } from './core-operations';
 import { problemDetailsSchema } from './problem-details';
 
 export const APP_IPC_CHANNELS = {
@@ -10,7 +10,7 @@ export const APP_BRIDGE_GLOBAL_KEY = 'wewantMemory' as const;
 
 export const coreStatusSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('starting') }).strict(),
-  coreIpcPingResultSchema.extend({ state: z.literal('ready') }).strict(),
+  corePingResultSchema.extend({ state: z.literal('ready') }).strict(),
   z
     .object({
       state: z.literal('failed'),
@@ -28,7 +28,7 @@ export const coreProcessToMainMessageSchema = z.discriminatedUnion('type', [
   z
     .object({
       type: z.literal('ready'),
-      status: coreIpcPingResultSchema,
+      status: corePingResultSchema,
     })
     .strict(),
   z

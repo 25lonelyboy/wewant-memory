@@ -65,7 +65,9 @@ interface BridgeCoreStatus {
   state: string;
   pid?: number;
   protocolVersion?: string;
+  appVersion?: string;
   schemaVersion?: string;
+  operations?: string[];
 }
 
 async function readCoreStatus(window: Page): Promise<BridgeCoreStatus> {
@@ -118,7 +120,9 @@ describe('Electron 壳（真实应用 + Playwright seam）', () => {
       expect(status.state).toBe('ready');
       expect(typeof status.pid).toBe('number');
       expect(typeof status.protocolVersion).toBe('string');
+      expect(status.appVersion).toBe('0.0.0');
       expect(status.schemaVersion).toBe('001_initial');
+      expect(status.operations).toEqual(['ping']);
       if (
         status.state !== 'ready' ||
         typeof status.pid !== 'number' ||

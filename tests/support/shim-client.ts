@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { CallToolResultSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { fileURLToPath } from 'node:url';
-import { SHIM_RUNTIME_DIR_ENV } from '@wewant-memory/mcp';
+import { RUNTIME_DIR_ENV } from '@wewant-memory/ipc';
 import { inheritedEnv } from './runtime';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -29,7 +29,7 @@ export async function startShimClient(
     command: process.execPath,
     args: entry === 'dist' ? [distShimEntryPath] : ['--import', 'tsx', sourceShimEntryPath],
     cwd: repoRoot,
-    env: inheritedEnv({ [SHIM_RUNTIME_DIR_ENV]: runtimeDir }),
+    env: inheritedEnv({ [RUNTIME_DIR_ENV]: runtimeDir }),
     stderr: 'pipe',
   });
   const client = new Client({ name: 'wewant-memory-shim-test', version: '0.0.0' });

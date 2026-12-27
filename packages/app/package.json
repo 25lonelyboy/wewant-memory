@@ -6,6 +6,7 @@
   "dependencies": {
     "@wewant-memory/adapters": "workspace:*",
     "@wewant-memory/core": "workspace:*",
+    "@wewant-memory/ipc": "workspace:*",
     "@wewant-memory/shared": "workspace:*"
   },
   "scripts": {

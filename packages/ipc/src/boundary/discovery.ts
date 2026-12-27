@@ -1,48 +1,45 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createProblemDetails, type CoreOperationOutcome } from '@wewant-memory/shared';
+import { IPC_ERROR_CODES } from '../errors';
 import {
-  CORE_IPC_ERROR_CODES,
-  CORE_PROTOCOL_VERSION,
   RUNTIME_DESCRIPTOR_FILE_NAME,
-  createProblemDetails,
   runtimeDescriptorSchema,
-  type CoreIpcOutcome,
-  type CoreIpcPingResult,
-  type ProblemDetails,
   type RuntimeDescriptor,
-} from '@wewant-memory/shared';
-import { pingCore } from './core-ipc-client';
-import { errorCodeOf, hasErrorCode } from './error-code';
+} from './runtime-descriptor';
 
-export interface PingRunningCoreOptions {
-  runtimeDir: string;
-  timeoutMs?: number;
+function errorCodeOf(error: unknown, fallback: string): string {
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return fallback;
+  }
+  const code: unknown = error.code;
+  return typeof code === 'string' && code.length > 0 ? code : fallback;
 }
 
-function invalidDescriptorProblem(detail: string): ProblemDetails {
+function invalidDescriptorProblem(detail: string) {
   return createProblemDetails({
     status: 502,
-    code: CORE_IPC_ERROR_CODES.invalidResponse,
+    code: IPC_ERROR_CODES.invalidResponse,
     title: 'Invalid core runtime descriptor',
     detail,
     context: { reason: 'runtime_descriptor_invalid' },
   });
 }
 
-async function readRuntimeDescriptor(
+export async function discoverRuntimeDescriptor(
   runtimeDir: string,
-): Promise<CoreIpcOutcome<RuntimeDescriptor>> {
+): Promise<CoreOperationOutcome<RuntimeDescriptor>> {
   const path = join(runtimeDir, RUNTIME_DESCRIPTOR_FILE_NAME);
   let raw: string;
   try {
     raw = await readFile(path, 'utf8');
   } catch (error) {
-    if (hasErrorCode(error, 'ENOENT')) {
+    if (errorCodeOf(error, 'unknown') === 'ENOENT') {
       return {
         ok: false,
         error: createProblemDetails({
           status: 503,
-          code: CORE_IPC_ERROR_CODES.coreNotRunning,
+          code: IPC_ERROR_CODES.coreNotRunning,
           title: 'Core is not running',
           detail: 'Core runtime descriptor is missing; start the application first',
           context: { reason: 'runtime_descriptor_missing' },
@@ -54,7 +51,7 @@ async function readRuntimeDescriptor(
       ok: false,
       error: createProblemDetails({
         status: 503,
-        code: CORE_IPC_ERROR_CODES.coreNotRunning,
+        code: IPC_ERROR_CODES.coreNotRunning,
         title: 'Core is not running',
         detail: `Unable to read core runtime descriptor (${reason})`,
         context: { reason: 'runtime_descriptor_unreadable', errorCode: reason },
@@ -78,20 +75,4 @@ async function readRuntimeDescriptor(
     };
   }
   return { ok: true, result: parsed.data };
-}
-
-export async function pingRunningCore(
-  options: PingRunningCoreOptions,
-): Promise<CoreIpcOutcome<CoreIpcPingResult>> {
-  const descriptorOutcome = await readRuntimeDescriptor(options.runtimeDir);
-  if (!descriptorOutcome.ok) {
-    return descriptorOutcome;
-  }
-  const descriptor = descriptorOutcome.result;
-  return pingCore({
-    pipeName: descriptor.pipeName,
-    token: descriptor.token,
-    protocolVersion: CORE_PROTOCOL_VERSION,
-    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
-  });
 }
