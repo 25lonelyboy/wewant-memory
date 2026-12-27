@@ -6,6 +6,7 @@
 
 - 每个代码变更对应一个 GitHub issue；没有 issue 先建，或先与维护者确认。
 - `ready-for-agent` 的 issue 必须写清：目标、验收标准、涉及的文件或包、明确的非目标。
+- 涉及 `shared` 跨边界契约 schema 的 `ready-for-agent` issue 必须写明字段名、错误码、校验顺序与归属语义（例如事件 `seq` 由谁产生、未知操作与未允许操作如何区分）；未写清时先在讨论中冻结再实现。
 - 用现有五类 triage 标签；父子关系与阻塞关系按 [issue-tracker.md](./issue-tracker.md) 处理。
 - 关闭 issue 前先评论说明结果与验证方式。
 
@@ -21,6 +22,8 @@
 - Agent 只在用户明确要求时做本地提交；只暂存点名范围的路径，不把无关改动扫进来。
 - Agent 绝不执行 push、开 PR、合并或改远端，除非用户明确授权。
 - 每个切片从最新 `main` 建 feature 分支，提交落在 feature 分支；首次推送用 `git push -u origin HEAD:<branch>`，避免把 upstream 设为 `origin/main`。
+- 切片开工前先核对当前分支与工作区：运行 `git status`、`git branch -vv` 与 `gh pr list --state all --head <branch>`；若当前分支在 `main`、已关联已合并 PR 或上游已删，先从最新 `main` 新建 feature 分支；不沿用上一会话的已合并分支。
+- 讨论或 ADR 会话产生文档改动但未获提交授权时，结束前明确提示并建议先落到独立 `docs/...` 分支；后续切片不得携带跨会话未提交文档。
 - 推送代码变更走 feature 分支 + PR；`main` 始终保持可构建。
 - 提交信息用 Conventional Commits：`type(scope): 中文摘要`。type 用 `feat/fix/docs/refactor/test/chore/perf/build/ci`；scope 用包名、`workspace`（根级跨包改动）或 `docs`（如 `core/adapters/shared/app/mcp/agent-pack/workspace/docs`）。正文说明“为什么”。
 
