@@ -79,7 +79,7 @@
 ## 6. 跨边界契约与版本
 
 - ID：UUIDv7。时间：存 UTC，跨边界用 ISO 8601。错误：RFC 9457 ProblemDetails + 扩展 `code`/`context`；MCP 工具错误在错误结果中携带 ProblemDetails。
-- 日志：pino JSON，仅本地，默认脱敏，不含密钥与正文。契约 schema：zod，放 `shared`；core 操作契约（入参/出参、读写分类、能力标签、超时与大小上限）是跨进程能力的唯一登记点。
+- 日志：结构化运行日志用 pino JSON，仅本地，默认脱敏，不含密钥与正文；进程级启动/退出失败的纯文本诊断可写 stderr（MCP shim 的 stdout 承载 stdio 协议，必须走 stderr），不视为结构化运行日志。契约 schema：zod，放 `shared`；core 操作契约（入参/出参、读写分类、能力标签、超时与大小上限）是跨进程能力的唯一登记点。
 - 设置：非密钥设置存库；密钥只进系统钥匙串。数据目录：`%LOCALAPPDATA%\wewant-memory`。
 - 应用 SemVer；DB 前向编号迁移（Kysely Migrator），迁移前自动备份，不维护下行迁移。
 - `protocolVersion` 只在认证、帧格式、握手字段等破坏性变更时提升，新增操作不提升；握手结果返回协议、应用与 schema 版本及支持的操作清单；事件订阅只做通知、不持久化重放。导出格式带 `format_version`。
