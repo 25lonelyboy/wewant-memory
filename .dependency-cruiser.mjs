@@ -38,18 +38,18 @@ export default {
       to: { path: '(^|/)electron($|/|@)' },
     },
     {
+      name: 'core-no-transport',
+      severity: 'error',
+      comment: 'core 保持传输无关，不创建 socket 或启动子进程；传输在 ipc，平台命令在 adapters。',
+      from: { path: packagePath('core') },
+      to: { path: nativeTransportPattern },
+    },
+    {
       name: 'core-no-platform-ffi',
       severity: 'error',
       comment: 'core 通过端口访问平台能力，不直接依赖 koffi 等平台 FFI。',
       from: { path: packagePath('core') },
       to: { path: platformFfiPattern },
-    },
-    {
-      name: 'core-no-child-process',
-      severity: 'error',
-      comment: 'core 不直接启动外部命令；平台命令属于 adapters 的端口实现。',
-      from: { path: packagePath('core') },
-      to: { path: '^(node:)?child_process$' },
     },
     {
       name: 'core-no-host-sdk',
