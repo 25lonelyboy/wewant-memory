@@ -4,8 +4,7 @@ import { startEventForwarder } from '../src/main/event-forwarder';
 
 interface ForwarderHarness {
   readonly sent: CoreEventEnvelope[];
-  emit(event: CoreEventEnvelope): void;
-  emitRaw(payload: unknown): void;
+  emit(event: unknown): void;
   listenerCount(): number;
   subscribeCount(): number;
   unsubscribeCount(): number;
@@ -41,7 +40,6 @@ function createHarness(): ForwarderHarness {
   return {
     sent,
     emit: dispatch,
-    emitRaw: dispatch,
     listenerCount: () => listeners.size,
     subscribeCount: () => subscribeCalls,
     unsubscribeCount: () => unsubscribeCalls,
@@ -77,9 +75,9 @@ describe('main 事件转发器（可注入订阅与发送回调）', () => {
 
   it('忽略不符合事件信封的载荷', () => {
     const harness = createHarness();
-    harness.emitRaw({ seq: 0, topic: 'run.progress', data: {} });
-    harness.emitRaw({ topic: 'run.progress', data: {} });
-    harness.emitRaw(null);
+    harness.emit({ seq: 0, topic: 'run.progress', data: {} });
+    harness.emit({ topic: 'run.progress', data: {} });
+    harness.emit(null);
 
     expect(harness.sent).toEqual([]);
   });

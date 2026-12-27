@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import type { ElectronApplication, Page } from 'playwright';
 import { afterEach, describe, expect, it } from 'vitest';
-import { APP_VERSION } from '@wewant-memory/shared';
+import { APP_IPC_ERROR_CODES, APP_VERSION } from '@wewant-memory/shared';
 import { appDir, electronExecutablePath, launchElectronApp } from './support/electron';
 import { createTempDir } from './support/fixtures';
 import {
@@ -245,23 +245,13 @@ describe('Electron 壳（真实应用 + Playwright seam）', () => {
         },
       });
 
-      const rejectedOutcome = await invokeBridge(window, 'projects.list', {});
-      expect(rejectedOutcome).toMatchObject({
-        ok: false,
-        error: {
-          status: 403,
-          code: 'app.operation_not_allowed',
-          context: { operation: 'projects.list' },
-        },
-      });
-
-      const unknownOutcome = await invokeBridge(window, 'not.a.real.operation', {});
+      const unknownOutcome = await invokeBridge(window, 'projects.list', {});
       expect(unknownOutcome).toMatchObject({
         ok: false,
         error: {
-          status: 403,
-          code: 'app.operation_not_allowed',
-          context: { operation: 'not.a.real.operation' },
+          status: 404,
+          code: APP_IPC_ERROR_CODES.operationUnknown,
+          context: { operation: 'projects.list' },
         },
       });
     },

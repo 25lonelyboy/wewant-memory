@@ -16,6 +16,7 @@ import {
   type CoreEventEnvelope,
   type CoreStatus,
 } from '@wewant-memory/shared';
+import { createLogger } from '@wewant-memory/shared/logging';
 import {
   createIpcClient,
   discoverRuntimeDescriptor,
@@ -33,6 +34,7 @@ const preloadPath = join(mainDir, '../preload/index.cjs');
 const rendererHtmlPath = join(mainDir, '../renderer/index.html');
 const trayIconPath = join(app.getAppPath(), 'resources', 'tray-icon.png');
 
+const logger = createLogger();
 const runtimeDir = resolveRuntimeDir(process.env);
 const userDataDir = join(runtimeDir, 'electron');
 mkdirSync(userDataDir, { recursive: true });
@@ -141,28 +143,35 @@ function forwardCoreEvent(event: CoreEventEnvelope): void {
   mainWindow.webContents.send(APP_IPC_CHANNELS.event, event);
 }
 
-async function connectCoreClient(status: CoreStatus): Promise<void> {
+async function connectCoreClient(status: CoreStatus): Promise<IpcClient | null> {
   if (status.state !== 'ready') {
-    return;
+    return null;
   }
   const discovered = await discoverRuntimeDescriptor(runtimeDir);
   if (!discovered.ok) {
-    throw new Error(discovered.error.detail ?? discovered.error.title);
+    logger.error(
+      { event: 'app.core_discovery_failed', code: discovered.error.code },
+      'core runtime discovery failed',
+    );
+    return null;
   }
   const descriptor = discovered.result;
-  const client = createIpcClient({
+  return createIpcClient({
     pipeName: descriptor.pipeName,
     token: descriptor.token,
     protocolVersion: descriptor.protocolVersion,
   });
-  coreClient = client;
+}
+
+function startCoreEventForwarding(client: IpcClient): void {
   eventForwarder = startEventForwarder({
     subscribe: (onEvent) => {
       const subscription: IpcEventSubscription = client.subscribe({}, onEvent);
       void subscription.ready.then((outcome) => {
         if (!outcome.ok) {
-          process.stderr.write(
-            `wewant-memory core event subscription failed: ${outcome.error.detail ?? outcome.error.title}\n`,
+          logger.error(
+            { event: 'app.core_event_subscription_failed', code: outcome.error.code },
+            'core event subscription failed',
           );
         }
       });
@@ -234,8 +243,12 @@ if (!gotSingleInstanceLock) {
       const host = startCoreProcess({ entryPath: mainEntryPath, runtimeDir });
       coreHost = host;
       await host.started;
-      await connectCoreClient(host.status);
+      const client = await connectCoreClient(host.status);
+      coreClient = client;
       mainWindow = createMainWindow();
+      if (client !== null) {
+        startCoreEventForwarding(client);
+      }
     })
     .catch((error: unknown) => {
       const message = error instanceof Error ? error.message : String(error);

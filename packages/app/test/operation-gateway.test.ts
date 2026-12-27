@@ -88,33 +88,31 @@ describe('main 应用操作网关', () => {
     expect(calls).toEqual([]);
   });
 
-  it('拒绝未允许的操作并返回应用层 ProblemDetails，不转发到 core', async () => {
+  it('拒绝未在 core 操作契约登记的操作并返回未知操作 ProblemDetails，不转发到 core', async () => {
     const { handle, calls } = createGateway();
 
     const outcome = await handle({ operation: 'projects.list', params: {} });
     expect(outcome).toMatchObject({
       ok: false,
       error: {
-        status: 403,
-        code: APP_IPC_ERROR_CODES.operationNotAllowed,
+        status: 404,
+        code: APP_IPC_ERROR_CODES.operationUnknown,
         context: { operation: 'projects.list' },
       },
     });
     expect(calls).toEqual([]);
   });
 
-  it('允许清单中的操作若未在 core 操作契约登记，返回未知操作 ProblemDetails', async () => {
-    const { handle, calls } = createGateway({
-      allow: ['ping', 'missing.operation'],
-    });
+  it('拒绝契约已登记但不在 UI 允许清单的操作并返回未允许 ProblemDetails，不转发到 core', async () => {
+    const { handle, calls } = createGateway({ allow: [] });
 
-    const outcome = await handle({ operation: 'missing.operation', params: {} });
+    const outcome = await handle({ operation: 'ping', params: {} });
     expect(outcome).toMatchObject({
       ok: false,
       error: {
-        status: 404,
-        code: APP_IPC_ERROR_CODES.operationUnknown,
-        context: { operation: 'missing.operation' },
+        status: 403,
+        code: APP_IPC_ERROR_CODES.operationNotAllowed,
+        context: { operation: 'ping' },
       },
     });
     expect(calls).toEqual([]);

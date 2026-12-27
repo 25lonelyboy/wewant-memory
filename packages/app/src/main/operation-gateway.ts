@@ -54,16 +54,6 @@ export function createAppOperationGateway(
     }
 
     const { operation: name, params } = parsed.data;
-    if (!allowed.has(name)) {
-      return failure(
-        403,
-        APP_IPC_ERROR_CODES.operationNotAllowed,
-        'Operation not allowed',
-        `Operation is not allowed from the app UI: ${name}`,
-        { operation: name },
-      );
-    }
-
     const operation = CORE_OPERATIONS.get(name);
     if (operation === undefined) {
       return failure(
@@ -71,6 +61,16 @@ export function createAppOperationGateway(
         APP_IPC_ERROR_CODES.operationUnknown,
         'Unknown app operation',
         `Operation is not registered in the core operation contract: ${name}`,
+        { operation: name },
+      );
+    }
+
+    if (!allowed.has(name)) {
+      return failure(
+        403,
+        APP_IPC_ERROR_CODES.operationNotAllowed,
+        'Operation not allowed',
+        `Operation is not allowed from the app UI: ${name}`,
         { operation: name },
       );
     }
