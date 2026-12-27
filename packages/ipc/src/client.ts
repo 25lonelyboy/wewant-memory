@@ -11,6 +11,7 @@ import {
   type CoreOperationOutcome,
   type ProblemDetails,
 } from '@wewant-memory/shared';
+import { errorCodeOf } from './error-code';
 import { IPC_ERROR_CODES } from './errors';
 import {
   CORE_IPC_EVENTS_SUBSCRIBE_METHOD,
@@ -62,14 +63,6 @@ function invalidResponseProblem(detail: string): ProblemDetails {
     title: 'Invalid core IPC response',
     detail,
   });
-}
-
-function errorCodeOf(error: unknown, fallback: string): string {
-  if (typeof error !== 'object' || error === null || !('code' in error)) {
-    return fallback;
-  }
-  const code = error.code;
-  return typeof code === 'string' && code.length > 0 ? code : fallback;
 }
 
 function invokeOperation<Input extends z.ZodType, Output extends z.ZodType>(

@@ -22,14 +22,14 @@ export function createCoreEventHub(): CoreEventHub {
 
   return {
     publish(input) {
-      seq += 1;
       const event = coreEventEnvelopeSchema.parse({
-        seq,
+        seq: seq + 1,
         topic: input.topic,
         ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
         ...(input.runId === undefined ? {} : { runId: input.runId }),
         data: input.data,
       });
+      seq = event.seq;
       for (const listener of [...listeners]) {
         listener(event);
       }

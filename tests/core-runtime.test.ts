@@ -185,7 +185,9 @@ describe('core 独立运行时（进程内 seam）', () => {
       data: { changed: true },
     });
     unsubscribe();
-    runtime.events.publish({ topic: 'ignored.after_unsubscribe', data: null });
+    expect(() => runtime.events.publish({ topic: '', data: null })).toThrow();
+    const ignored = runtime.events.publish({ topic: 'ignored.after_unsubscribe', data: null });
+    expect(ignored.seq).toBe(3);
 
     expect(first).toEqual({
       seq: 1,

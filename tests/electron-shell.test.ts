@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import type { ElectronApplication, Page } from 'playwright';
 import { afterEach, describe, expect, it } from 'vitest';
+import { APP_VERSION } from '@wewant-memory/shared';
 import { appDir, electronExecutablePath, launchElectronApp } from './support/electron';
 import { createTempDir } from './support/fixtures';
 import {
@@ -120,7 +121,7 @@ describe('Electron 壳（真实应用 + Playwright seam）', () => {
       expect(status.state).toBe('ready');
       expect(typeof status.pid).toBe('number');
       expect(typeof status.protocolVersion).toBe('string');
-      expect(status.appVersion).toBe('0.0.0');
+      expect(status.appVersion).toBe(APP_VERSION);
       expect(status.schemaVersion).toBe('001_initial');
       expect(status.operations).toEqual(['ping']);
       if (

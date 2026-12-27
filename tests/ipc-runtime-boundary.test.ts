@@ -18,10 +18,9 @@ import {
   corePingParamsSchema,
   corePingResultSchema,
   defineCoreOperation,
-  problemDetailsSchema,
-  type CoreOperationOutcome,
 } from '@wewant-memory/shared';
 import { createTempDir } from './support/fixtures';
+import { expectProblemOutcome } from './support/problem';
 import {
   extractAcesFromSddl,
   getCanonicalCurrentUserAces,
@@ -68,16 +67,6 @@ async function startBoundary(runtimeDir: string): Promise<IpcBoundary> {
   });
   boundaries.push(boundary);
   return boundary;
-}
-
-function expectProblemOutcome(
-  outcome: CoreOperationOutcome<unknown>,
-  expected: { code: string; status: number; context?: Record<string, unknown> },
-): void {
-  expect(outcome.ok).toBe(false);
-  if (!outcome.ok) {
-    expect(problemDetailsSchema.parse(outcome.error)).toMatchObject(expected);
-  }
 }
 
 afterEach(async () => {

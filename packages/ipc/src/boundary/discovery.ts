@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createProblemDetails, type CoreOperationOutcome } from '@wewant-memory/shared';
+import {
+  createProblemDetails,
+  type CoreOperationOutcome,
+  type ProblemDetails,
+} from '@wewant-memory/shared';
+import { errorCodeOf } from '../error-code';
 import { IPC_ERROR_CODES } from '../errors';
 import {
   RUNTIME_DESCRIPTOR_FILE_NAME,
@@ -8,15 +13,7 @@ import {
   type RuntimeDescriptor,
 } from './runtime-descriptor';
 
-function errorCodeOf(error: unknown, fallback: string): string {
-  if (typeof error !== 'object' || error === null || !('code' in error)) {
-    return fallback;
-  }
-  const code: unknown = error.code;
-  return typeof code === 'string' && code.length > 0 ? code : fallback;
-}
-
-function invalidDescriptorProblem(detail: string) {
+function invalidDescriptorProblem(detail: string): ProblemDetails {
   return createProblemDetails({
     status: 502,
     code: IPC_ERROR_CODES.invalidResponse,

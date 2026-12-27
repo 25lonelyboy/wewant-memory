@@ -7,15 +7,10 @@ import {
   ipcResponseSchema,
   type IpcClient,
 } from '@wewant-memory/ipc';
-import {
-  APP_VERSION,
-  CORE_PROTOCOL_VERSION,
-  pingOperation,
-  problemDetailsSchema,
-  type CoreOperationOutcome,
-} from '@wewant-memory/shared';
+import { APP_VERSION, CORE_PROTOCOL_VERSION, pingOperation } from '@wewant-memory/shared';
 import { startCoreHost, type CoreHost } from './support/core-host';
 import { createTempDir } from './support/fixtures';
+import { expectProblemOutcome } from './support/problem';
 import { descriptorPath, readDescriptor } from './support/runtime';
 import {
   extractAcesFromSddl,
@@ -66,16 +61,6 @@ function sendRawPipeRequest(pipeName: string, requestLine: string): Promise<unkn
     });
     socket.on('error', reject);
   });
-}
-
-function expectProblemOutcome(
-  outcome: CoreOperationOutcome<unknown>,
-  expected: { code: string; status: number; context?: Record<string, unknown> },
-): void {
-  expect(outcome.ok).toBe(false);
-  if (!outcome.ok) {
-    expect(problemDetailsSchema.parse(outcome.error)).toMatchObject(expected);
-  }
 }
 
 afterEach(async () => {
@@ -251,12 +236,11 @@ describe('core 运行时边界（core + ipc 边界 × 真实命名管道 seam）
     expect(existsSync(descriptorPath(dataDir))).toBe(false);
 
     const stopped = await createClient(endpoint).invoke(pingOperation, {});
-    expect(stopped.ok).toBe(false);
+    expectProblemOutcome(stopped, {
+      status: 503,
+      code: 'core.not_running',
+    });
     if (!stopped.ok) {
-      expect(problemDetailsSchema.parse(stopped.error)).toMatchObject({
-        status: 503,
-        code: 'core.not_running',
-      });
       expect(typeof stopped.error.context['reason']).toBe('string');
     }
   });
