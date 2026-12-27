@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, rmSync } from 'node:fs';
 import type { ElectronApplication, Page } from 'playwright';
 import { afterEach, describe, expect, it } from 'vitest';
-import { APP_VERSION } from '@wewant-memory/shared';
+import { APP_IPC_ERROR_CODES, APP_VERSION } from '@wewant-memory/shared';
 import { appDir, electronExecutablePath, launchElectronApp } from './support/electron';
 import { createTempDir } from './support/fixtures';
 import {
@@ -60,6 +60,22 @@ function readBridgeStatus(window: Page): Promise<unknown> {
     ).wewantMemory;
     return bridge?.getCoreStatus?.();
   });
+}
+
+function invokeBridge(window: Page, operation: unknown, params: unknown): Promise<unknown> {
+  return window.evaluate(
+    async (payload) => {
+      const bridge = (
+        globalThis as unknown as {
+          wewantMemory?: {
+            invoke?: (operation: unknown, params: unknown) => Promise<unknown>;
+          };
+        }
+      ).wewantMemory;
+      return bridge?.invoke?.(payload.operation, payload.params);
+    },
+    { operation, params },
+  );
 }
 
 interface BridgeCoreStatus {
@@ -187,8 +203,25 @@ describe('Electron 壳（真实应用 + Playwright seam）', () => {
         module: 'undefined',
         buffer: 'undefined',
         electron: 'undefined',
-        bridgeKeys: ['getCoreStatus'],
+        bridgeKeys: ['getCoreStatus', 'invoke', 'onEvent'],
       });
+
+      const eventSubscription = await window.evaluate(() => {
+        const bridge = (
+          globalThis as unknown as {
+            wewantMemory?: {
+              onEvent?: (listener: (event: unknown) => void) => unknown;
+            };
+          }
+        ).wewantMemory;
+        const unsubscribe = bridge?.onEvent?.(() => undefined);
+        const kind = typeof unsubscribe;
+        if (typeof unsubscribe === 'function') {
+          (unsubscribe as () => void)();
+        }
+        return kind;
+      });
+      expect(eventSubscription).toBe('function');
 
       const nodeImportBlocked = await window.evaluate(async () => {
         try {
@@ -199,6 +232,28 @@ describe('Electron 壳（真实应用 + Playwright seam）', () => {
         }
       });
       expect(nodeImportBlocked).toBe(true);
+
+      const pingOutcome = await invokeBridge(window, 'ping', {});
+      expect(pingOutcome).toEqual({
+        ok: true,
+        result: {
+          pid: descriptor.pid,
+          protocolVersion: descriptor.protocolVersion,
+          appVersion: APP_VERSION,
+          schemaVersion: '001_initial',
+          operations: ['ping'],
+        },
+      });
+
+      const unknownOutcome = await invokeBridge(window, 'projects.list', {});
+      expect(unknownOutcome).toMatchObject({
+        ok: false,
+        error: {
+          status: 404,
+          code: APP_IPC_ERROR_CODES.operationUnknown,
+          context: { operation: 'projects.list' },
+        },
+      });
     },
   );
 
