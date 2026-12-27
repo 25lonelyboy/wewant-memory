@@ -1,5 +1,5 @@
 import { CORE_PROTOCOL_VERSION } from '@wewant-memory/shared';
-import { startIpcServer, type IpcOperationRegistration } from '../server';
+import { startIpcServer, type IpcEventSource, type IpcOperationRegistration } from '../server';
 import { createPipeName } from './pipe-name';
 import {
   ensureInstallToken,
@@ -12,6 +12,7 @@ export interface IpcBoundaryOptions {
   readonly runtimeDir: string;
   readonly security: BoundarySecurityPort;
   readonly operations: readonly IpcOperationRegistration[];
+  readonly eventSource?: IpcEventSource;
 }
 
 export interface IpcBoundary {
@@ -32,6 +33,7 @@ export async function startIpcBoundary(options: IpcBoundaryOptions): Promise<Ipc
     protocolVersion,
     operations,
     security,
+    ...(options.eventSource === undefined ? {} : { eventSource: options.eventSource }),
   });
   try {
     await writeRuntimeDescriptor(

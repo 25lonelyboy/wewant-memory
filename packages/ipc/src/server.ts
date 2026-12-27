@@ -8,13 +8,23 @@ import {
   createProblemDetails,
   defineCoreOperation,
   problemDetailsSchema,
+  type CoreEventEnvelope,
   type CoreOperationDefinition,
   type CoreOperationOutcome,
   type JsonValue,
 } from '@wewant-memory/shared';
 import type { BoundarySecurityPort } from './boundary/security';
 import { IPC_ERROR_CODES } from './errors';
-import { ipcSuccessResponseSchema, type IpcErrorResponse, type IpcResponse } from './protocol';
+import {
+  CORE_IPC_EVENTS_SUBSCRIBE_METHOD,
+  ipcEventFrameSchema,
+  ipcEventSubscribeParamsSchema,
+  ipcEventSubscribeResultSchema,
+  ipcSuccessResponseSchema,
+  type IpcErrorResponse,
+  type IpcResponse,
+  type IpcSuccessResponse,
+} from './protocol';
 
 export interface IpcOperationContext {
   readonly requestId: string;
@@ -41,12 +51,17 @@ export function createOperationRegistration<I extends z.ZodType, O extends z.Zod
   };
 }
 
+export interface IpcEventSource {
+  subscribe(onEvent: (event: CoreEventEnvelope) => void): () => void;
+}
+
 export interface IpcServerOptions {
   readonly pipeName: string;
   readonly token: string;
   readonly protocolVersion?: string;
   readonly operations: readonly IpcOperationRegistration[];
   readonly security: BoundarySecurityPort;
+  readonly eventSource?: IpcEventSource;
 }
 
 export interface IpcServer {
@@ -63,7 +78,12 @@ interface PreparedServer {
   readonly token: string;
   readonly protocolVersion: string;
   readonly operations: ReadonlyMap<string, OperationEntry>;
+  readonly eventSource: IpcEventSource;
 }
+
+const EMPTY_EVENT_SOURCE: IpcEventSource = {
+  subscribe: () => () => undefined,
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -176,88 +196,216 @@ function buildOperationResponse(
 
 const REQUEST_FRAME_KEYS = new Set(['protocolVersion', 'token', 'method', 'requestId', 'params']);
 
-async function handleRequestLine(server: PreparedServer, line: string): Promise<IpcResponse> {
+interface ValidatedRequest {
+  readonly requestId: string;
+  readonly method: string;
+  readonly params: unknown;
+}
+
+type RequestValidation =
+  | { readonly ok: true; readonly request: ValidatedRequest }
+  | { readonly ok: false; readonly response: IpcErrorResponse };
+
+type DispatchOutcome =
+  | { readonly kind: 'response'; readonly response: IpcResponse }
+  | {
+      readonly kind: 'subscribe';
+      readonly confirm: IpcSuccessResponse;
+      readonly topics: readonly string[] | undefined;
+    };
+
+function validateRequestLine(server: PreparedServer, line: string): RequestValidation {
   let payload: unknown;
   try {
     payload = JSON.parse(line);
   } catch {
-    return invalidRequestResponse('Request body must be valid JSON');
+    return { ok: false, response: invalidRequestResponse('Request body must be valid JSON') };
   }
   if (!isRecord(payload)) {
-    return invalidRequestResponse('Request body must be a JSON object');
+    return {
+      ok: false,
+      response: invalidRequestResponse('Request body must be a JSON object'),
+    };
   }
   if (Object.keys(payload).some((key) => !REQUEST_FRAME_KEYS.has(key))) {
-    return invalidRequestResponse('Request did not match the core IPC frame schema');
+    return {
+      ok: false,
+      response: invalidRequestResponse('Request did not match the core IPC frame schema'),
+    };
   }
   const requestId = payload['requestId'];
   if (typeof requestId !== 'string' || requestId.length === 0) {
-    return invalidRequestResponse('Request requestId must be a non-empty string');
+    return {
+      ok: false,
+      response: invalidRequestResponse('Request requestId must be a non-empty string'),
+    };
   }
   if (!Object.hasOwn(payload, 'params')) {
-    return invalidRequestResponse('Request params are required');
+    return { ok: false, response: invalidRequestResponse('Request params are required') };
   }
 
   const token = payload['token'];
   if (typeof token !== 'string' || token.length === 0) {
-    return problemResponse(
-      401,
-      IPC_ERROR_CODES.tokenMissing,
-      'Missing core IPC token',
-      'Client must present the installation token',
-    );
+    return {
+      ok: false,
+      response: problemResponse(
+        401,
+        IPC_ERROR_CODES.tokenMissing,
+        'Missing core IPC token',
+        'Client must present the installation token',
+      ),
+    };
   }
   if (!tokensMatch(server.token, token)) {
-    return problemResponse(
-      401,
-      IPC_ERROR_CODES.tokenInvalid,
-      'Invalid core IPC token',
-      'Client presented an unknown installation token',
-    );
+    return {
+      ok: false,
+      response: problemResponse(
+        401,
+        IPC_ERROR_CODES.tokenInvalid,
+        'Invalid core IPC token',
+        'Client presented an unknown installation token',
+      ),
+    };
   }
 
   const protocolVersion = payload['protocolVersion'];
   if (typeof protocolVersion !== 'string' || protocolVersion !== server.protocolVersion) {
-    return problemResponse(
-      400,
-      IPC_ERROR_CODES.protocolVersionMismatch,
-      'Core protocol version mismatch',
-      `Core expects protocol version ${server.protocolVersion}`,
-      {
-        expected: server.protocolVersion,
-        received: typeof protocolVersion === 'string' ? protocolVersion : null,
-      },
-    );
+    return {
+      ok: false,
+      response: problemResponse(
+        400,
+        IPC_ERROR_CODES.protocolVersionMismatch,
+        'Core protocol version mismatch',
+        `Core expects protocol version ${server.protocolVersion}`,
+        {
+          expected: server.protocolVersion,
+          received: typeof protocolVersion === 'string' ? protocolVersion : null,
+        },
+      ),
+    };
   }
 
   const method = payload['method'];
   if (typeof method !== 'string' || method.length === 0) {
-    return invalidRequestResponse('Request method must be a non-empty string');
-  }
-  const entry = server.operations.get(method);
-  if (entry === undefined) {
-    return problemResponse(
-      404,
-      IPC_ERROR_CODES.methodNotFound,
-      'Unknown core IPC method',
-      `Unsupported core IPC method: ${method}`,
-      { method },
-    );
+    return {
+      ok: false,
+      response: invalidRequestResponse('Request method must be a non-empty string'),
+    };
   }
 
-  const parsedInput = entry.operation.input.safeParse(payload['params']);
+  return { ok: true, request: { requestId, method, params: payload['params'] } };
+}
+
+async function dispatchRequestLine(server: PreparedServer, line: string): Promise<DispatchOutcome> {
+  const validation = validateRequestLine(server, line);
+  if (!validation.ok) {
+    return { kind: 'response', response: validation.response };
+  }
+  const { requestId, method, params } = validation.request;
+
+  if (method === CORE_IPC_EVENTS_SUBSCRIBE_METHOD) {
+    const parsedParams = ipcEventSubscribeParamsSchema.safeParse(params);
+    if (!parsedParams.success) {
+      return {
+        kind: 'response',
+        response: invalidRequestResponse(
+          'Request params did not match the operation input schema',
+          { method },
+        ),
+      };
+    }
+    return {
+      kind: 'subscribe',
+      confirm: { ok: true, result: ipcEventSubscribeResultSchema.parse({ subscribed: true }) },
+      topics: parsedParams.data.topics,
+    };
+  }
+
+  const entry = server.operations.get(method);
+  if (entry === undefined) {
+    return {
+      kind: 'response',
+      response: problemResponse(
+        404,
+        IPC_ERROR_CODES.methodNotFound,
+        'Unknown core IPC method',
+        `Unsupported core IPC method: ${method}`,
+        { method },
+      ),
+    };
+  }
+
+  const parsedInput = entry.operation.input.safeParse(params);
   if (!parsedInput.success) {
-    return invalidRequestResponse('Request params did not match the operation input schema', {
-      method,
-    });
+    return {
+      kind: 'response',
+      response: invalidRequestResponse('Request params did not match the operation input schema', {
+        method,
+      }),
+    };
   }
 
   let rawOutcome: unknown;
   try {
     rawOutcome = await entry.handler(parsedInput.data, { requestId, method });
   } catch {
-    return internalErrorResponse();
+    return { kind: 'response', response: internalErrorResponse() };
   }
-  return buildOperationResponse(entry.operation, rawOutcome);
+  return { kind: 'response', response: buildOperationResponse(entry.operation, rawOutcome) };
+}
+
+interface ForwardedSubscription {
+  activate(): void;
+  close(): void;
+}
+
+function forwardEventsFromSource(
+  source: IpcEventSource,
+  socket: Socket,
+  topics: readonly string[] | undefined,
+): ForwardedSubscription {
+  const topicFilter = topics === undefined ? null : new Set(topics);
+  let enabled = false;
+  let closed = false;
+
+  const listener = (event: CoreEventEnvelope): void => {
+    if (!enabled || closed || socket.destroyed) {
+      return;
+    }
+    if (topicFilter !== null && !topicFilter.has(event.topic)) {
+      return;
+    }
+    const parsedFrame = ipcEventFrameSchema.safeParse({ ...event, type: 'event' });
+    if (!parsedFrame.success) {
+      throw new Error(
+        'IPC event source emitted an event that does not match the core event schema',
+      );
+    }
+    socket.write(`${JSON.stringify(parsedFrame.data)}\n`);
+  };
+
+  const unsubscribe = source.subscribe(listener);
+  if (typeof unsubscribe !== 'function') {
+    throw new Error('IPC event source must return an unsubscribe function');
+  }
+
+  return {
+    activate() {
+      enabled = true;
+    },
+    close() {
+      if (closed) {
+        return;
+      }
+      closed = true;
+      enabled = false;
+      try {
+        unsubscribe();
+      } catch {
+        // 退订失败不应阻塞断连清理
+      }
+    },
+  };
 }
 
 function prepareOperations(
@@ -269,6 +417,9 @@ function prepareOperations(
       throw new Error('IPC operation registration requires a handler function');
     }
     const operation: CoreOperationDefinition = defineCoreOperation(registration.operation);
+    if (operation.name === CORE_IPC_EVENTS_SUBSCRIBE_METHOD) {
+      throw new Error(`Reserved core IPC method cannot be registered: ${operation.name}`);
+    }
     if (operations.has(operation.name)) {
       throw new Error(`Duplicate core operation name: ${operation.name}`);
     }
@@ -289,14 +440,30 @@ export async function startIpcServer(options: IpcServerOptions): Promise<IpcServ
     token: options.token,
     protocolVersion,
     operations: prepareOperations(options.operations),
+    eventSource: options.eventSource ?? EMPTY_EVENT_SOURCE,
   };
 
   const sockets = new Set<Socket>();
+  const subscriptionStops = new Set<() => void>();
   const server: Server = createServer((socket) => {
     sockets.add(socket);
+
+    let activeSubscriptionStop: (() => void) | null = null;
+    const endSubscription = (): void => {
+      if (activeSubscriptionStop === null) {
+        return;
+      }
+      const stop = activeSubscriptionStop;
+      activeSubscriptionStop = null;
+      subscriptionStops.delete(stop);
+      stop();
+    };
+
     socket.on('close', () => {
       sockets.delete(socket);
+      endSubscription();
     });
+    socket.on('end', endSubscription);
     socket.on('error', () => {
       // 客户端提前断开不应影响服务端
     });
@@ -314,6 +481,7 @@ export async function startIpcServer(options: IpcServerOptions): Promise<IpcServ
         return;
       }
       finished = true;
+      endSubscription();
       if (!socket.destroyed) {
         socket.end(`${JSON.stringify(response)}\n`);
       }
@@ -346,15 +514,50 @@ export async function startIpcServer(options: IpcServerOptions): Promise<IpcServ
             if (!canWrite()) {
               return;
             }
-            let response: IpcResponse;
+            if (activeSubscriptionStop !== null) {
+              socket.write(
+                `${JSON.stringify(
+                  invalidRequestResponse(
+                    'Subscription connection does not accept further requests',
+                  ),
+                )}\n`,
+              );
+              return;
+            }
+            let outcome: DispatchOutcome;
             try {
-              response = await handleRequestLine(prepared, line);
+              outcome = await dispatchRequestLine(prepared, line);
             } catch {
-              response = internalErrorResponse();
+              outcome = { kind: 'response', response: internalErrorResponse() };
             }
-            if (canWrite()) {
-              socket.write(`${JSON.stringify(response)}\n`);
+            if (outcome.kind === 'response') {
+              if (canWrite()) {
+                socket.write(`${JSON.stringify(outcome.response)}\n`);
+              }
+              return;
             }
+
+            let forwarded: ForwardedSubscription;
+            try {
+              forwarded = forwardEventsFromSource(prepared.eventSource, socket, outcome.topics);
+            } catch {
+              if (canWrite()) {
+                socket.write(`${JSON.stringify(internalErrorResponse())}\n`);
+              }
+              return;
+            }
+            const stop = (): void => {
+              subscriptionStops.delete(stop);
+              forwarded.close();
+            };
+            activeSubscriptionStop = stop;
+            subscriptionStops.add(stop);
+            if (!canWrite()) {
+              endSubscription();
+              return;
+            }
+            socket.write(`${JSON.stringify(outcome.confirm)}\n`);
+            forwarded.activate();
           });
         }
         newlineIndex = buffer.indexOf('\n');
@@ -388,6 +591,9 @@ export async function startIpcServer(options: IpcServerOptions): Promise<IpcServ
         }
         resolve();
       });
+      for (const stop of [...subscriptionStops]) {
+        stop();
+      }
       for (const socket of sockets) {
         socket.destroy();
       }
